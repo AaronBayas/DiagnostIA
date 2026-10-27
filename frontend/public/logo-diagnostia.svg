@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 196 40" fill="none" role="img" aria-labelledby="t">
+  <title id="t">DiagnostIA</title>
+  <style>
+    .trazo { stroke: #152033; }
+    .nodo { fill: #27609D; }
+    .texto { fill: #152033; font: 600 22px "IBM Plex Sans", Arial, sans-serif; }
+    .ia { fill: #27609D; }
+    @media (prefers-color-scheme: dark) {
+      .trazo { stroke: #E7EEF7; } .texto { fill: #E7EEF7; } .nodo, .ia { fill: #60A5FA; }
+    }
+  </style>
+  <!-- Isotipo: lupa cuyo mango es una linea de pulso, con un nodo dentro del lente -->
+  <g stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <circle class="trazo" cx="15" cy="16" r="9"/>
+    <path class="trazo" d="M21.5 22.5 L24.5 25.5 L27 22 L29.5 31 L32 28"/>
+  </g>
+  <circle class="nodo" cx="15" cy="16" r="2.8"/>
+  <text x="42" y="27" class="texto">Diagnost<tspan class="ia">IA</tspan></text>
+</svg>

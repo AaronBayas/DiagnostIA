@@ -1,0 +1,90 @@
+@import "tailwindcss";
+@import "./design-system/tokens.css";
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    background: var(--dg-fondo);
+    color: var(--dg-texto);
+    font-family: var(--font-sans);
+    font-size: var(--text-base);
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    color: var(--dg-titulo);
+    font-weight: 600;
+  }
+  :focus-visible {
+    outline: 2px solid var(--dg-acento-foco);
+    outline-offset: 2px;
+  }
+  button,
+  [role="button"] {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+  /* Un unico set de iconos (Lucide) con trazo 1.75 */
+  svg.lucide {
+    stroke-width: 1.75;
+  }
+}
+
+@layer utilities {
+  .codigo {
+    font-family: var(--font-mono);
+    font-weight: 600;
+    letter-spacing: 0.06em;
+  }
+  .codigo-grande {
+    font-family: var(--font-mono);
+    font-weight: 600;
+    letter-spacing: 0.2em;
+  }
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+  .eyebrow {
+    font-size: var(--text-xs);
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .transicion {
+    transition:
+      background-color 150ms ease-out,
+      border-color 150ms ease-out,
+      color 150ms ease-out,
+      box-shadow 150ms ease-out;
+  }
+}
+
+@keyframes dg-aparecer {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.dg-dialogo {
+  animation: dg-aparecer 200ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
