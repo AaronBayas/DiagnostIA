@@ -1,0 +1,210 @@
+/* Tokens del sistema de diseno (seccion 11.2). Ninguna pantalla escribe colores, tamanos o radios a mano. */
+
+:root {
+  color-scheme: light;
+  --dg-fondo: #f3f5f7;
+  --dg-superficie: #ffffff;
+  --dg-superficie-2: #f7f9fa;
+  --dg-borde: #dce3e8;
+  --dg-borde-suave: #edf0f2;
+  --dg-texto: #334155;
+  --dg-titulo: #152033;
+  --dg-texto-suave: #56657a;
+  --dg-texto-tenue: #5f6b7c;
+
+  /* Acento por rol: administrador por defecto */
+  --dg-acento: #1f3a5f;
+  --dg-acento-hover: #172d4a;
+  --dg-acento-texto: #27609d;
+  --dg-acento-suave: #e7eef7;
+  --dg-acento-foco: #6f89aa;
+  --dg-barra: #1f3a5f;
+  --dg-barra-activo: #60a5fa;
+  --dg-sobre-acento: #ffffff;
+
+  /* Estados de reparacion */
+  --dg-recibido: #596779;
+  --dg-recibido-fondo: #eef1f4;
+  --dg-diagnostico: #2563a8;
+  --dg-diagnostico-fondo: #eaf2ff;
+  --dg-reparacion: #a8560a;
+  --dg-reparacion-fondo: #fff1dc;
+  --dg-pruebas: #7442bd;
+  --dg-pruebas-fondo: #f2ebff;
+  --dg-listo: #14774f;
+  --dg-listo-fondo: #e6f7ef;
+  --dg-cancelado: #b43838;
+  --dg-cancelado-fondo: #ffebeb;
+
+  /* Semanticos */
+  --dg-exito: #14774f;
+  --dg-exito-fondo: #e6f7ef;
+  --dg-advertencia: #986214;
+  --dg-advertencia-fondo: #fff8e8;
+  --dg-peligro: #b43838;
+  --dg-peligro-fondo: #ffebeb;
+  --dg-info: #2563a8;
+  --dg-info-fondo: #eaf2ff;
+
+  --dg-sombra-panel: 0 1px 2px rgb(16 24 40 / 0.04);
+  --dg-sombra-dialogo: 0 24px 48px rgb(16 24 40 / 0.18);
+  --dg-sombra-boton: 0 6px 16px color-mix(in srgb, var(--dg-acento) 14%, transparent);
+}
+
+[data-rol="tecnico"] {
+  --dg-acento: #16818a;
+  --dg-acento-hover: #116c74;
+  --dg-acento-texto: #11727a;
+  --dg-acento-suave: #e3f4f5;
+  --dg-acento-foco: #36a0a6;
+  --dg-barra: #0d5c63;
+  --dg-barra-activo: #7dd3d7;
+}
+
+[data-rol="cliente"] {
+  --dg-acento: #6651a3;
+  --dg-acento-hover: #56428e;
+  --dg-acento-texto: #5b47a0;
+  --dg-acento-suave: #efebfa;
+  --dg-acento-foco: #8975c4;
+}
+
+:root[data-tema="oscuro"] {
+  color-scheme: dark;
+  --dg-fondo: #0d1726;
+  --dg-superficie: #142236;
+  --dg-superficie-2: #1a2e45;
+  --dg-borde: #2a3b50;
+  --dg-borde-suave: #27384c;
+  --dg-texto: #dce5ef;
+  --dg-titulo: #e7eef7;
+  --dg-texto-suave: #94a3b8;
+  --dg-texto-tenue: #8a9ab0;
+  --dg-recibido: #a3b1c2;
+  --dg-diagnostico: #7fb0ec;
+  --dg-reparacion: #f0a54a;
+  --dg-pruebas: #b897ee;
+  --dg-listo: #4fc796;
+  --dg-cancelado: #f08080;
+  --dg-exito: #4fc796;
+  --dg-advertencia: #e3b05a;
+  --dg-peligro: #f08080;
+  --dg-info: #7fb0ec;
+  --dg-recibido-fondo: color-mix(in srgb, var(--dg-recibido) 15%, transparent);
+  --dg-diagnostico-fondo: color-mix(in srgb, var(--dg-diagnostico) 15%, transparent);
+  --dg-reparacion-fondo: color-mix(in srgb, var(--dg-reparacion) 15%, transparent);
+  --dg-pruebas-fondo: color-mix(in srgb, var(--dg-pruebas) 15%, transparent);
+  --dg-listo-fondo: color-mix(in srgb, var(--dg-listo) 15%, transparent);
+  --dg-cancelado-fondo: color-mix(in srgb, var(--dg-cancelado) 15%, transparent);
+  --dg-exito-fondo: color-mix(in srgb, var(--dg-exito) 15%, transparent);
+  --dg-advertencia-fondo: color-mix(in srgb, var(--dg-advertencia) 15%, transparent);
+  --dg-peligro-fondo: color-mix(in srgb, var(--dg-peligro) 15%, transparent);
+  --dg-info-fondo: color-mix(in srgb, var(--dg-info) 15%, transparent);
+  --dg-sombra-panel: none;
+  --dg-sombra-dialogo: none;
+  --dg-sombra-boton: none;
+}
+
+:root[data-tema="oscuro"],
+:root[data-tema="oscuro"] [data-rol="admin"] {
+  --dg-acento: #3b6ea8;
+  --dg-acento-hover: #4a7cb6;
+  --dg-acento-texto: #8db8ec;
+  --dg-acento-suave: #1c3352;
+  --dg-acento-foco: #8db8ec;
+  --dg-barra: #10233b;
+  --dg-barra-activo: #60a5fa;
+}
+
+:root[data-tema="oscuro"] [data-rol="tecnico"] {
+  --dg-acento: #17747c;
+  --dg-acento-hover: #2aa3ac;
+  --dg-acento-texto: #6fd0d6;
+  --dg-acento-suave: #12363b;
+  --dg-acento-foco: #6fd0d6;
+  --dg-barra: #0b3a3f;
+  --dg-barra-activo: #7dd3d7;
+}
+
+:root[data-tema="oscuro"] [data-rol="cliente"] {
+  --dg-acento: #7a63bd;
+  --dg-acento-hover: #8975c4;
+  --dg-acento-texto: #b8a9e6;
+  --dg-acento-suave: #2a2347;
+  --dg-acento-foco: #b8a9e6;
+}
+
+@theme inline {
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+
+  --color-fondo: var(--dg-fondo);
+  --color-superficie: var(--dg-superficie);
+  --color-superficie-2: var(--dg-superficie-2);
+  --color-borde: var(--dg-borde);
+  --color-borde-suave: var(--dg-borde-suave);
+  --color-texto: var(--dg-texto);
+  --color-titulo: var(--dg-titulo);
+  --color-suave: var(--dg-texto-suave);
+  --color-tenue: var(--dg-texto-tenue);
+  --color-acento: var(--dg-acento);
+  --color-acento-hover: var(--dg-acento-hover);
+  --color-acento-texto: var(--dg-acento-texto);
+  --color-acento-suave: var(--dg-acento-suave);
+  --color-acento-foco: var(--dg-acento-foco);
+  --color-sobre-acento: var(--dg-sobre-acento);
+  --color-barra: var(--dg-barra);
+  --color-barra-activo: var(--dg-barra-activo);
+  --color-exito: var(--dg-exito);
+  --color-exito-fondo: var(--dg-exito-fondo);
+  --color-advertencia: var(--dg-advertencia);
+  --color-advertencia-fondo: var(--dg-advertencia-fondo);
+  --color-peligro: var(--dg-peligro);
+  --color-peligro-fondo: var(--dg-peligro-fondo);
+  --color-info: var(--dg-info);
+  --color-info-fondo: var(--dg-info-fondo);
+  --color-recibido: var(--dg-recibido);
+  --color-recibido-fondo: var(--dg-recibido-fondo);
+  --color-diagnostico: var(--dg-diagnostico);
+  --color-diagnostico-fondo: var(--dg-diagnostico-fondo);
+  --color-reparacion: var(--dg-reparacion);
+  --color-reparacion-fondo: var(--dg-reparacion-fondo);
+  --color-pruebas: var(--dg-pruebas);
+  --color-pruebas-fondo: var(--dg-pruebas-fondo);
+  --color-listo: var(--dg-listo);
+  --color-listo-fondo: var(--dg-listo-fondo);
+  --color-cancelado: var(--dg-cancelado);
+  --color-cancelado-fondo: var(--dg-cancelado-fondo);
+
+  --text-display: 2.5rem;
+  --text-display--line-height: 1.1;
+  --text-display--letter-spacing: -0.02em;
+  --text-h1: 1.75rem;
+  --text-h1--line-height: 1.2;
+  --text-h2: 1.125rem;
+  --text-h2--line-height: 1.3;
+  --text-h3: 1rem;
+  --text-h3--line-height: 1.4;
+  --text-base: 0.875rem;
+  --text-base--line-height: 1.55;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.45;
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1.4;
+  --text-kpi: 1.75rem;
+  --text-kpi--line-height: 1.1;
+
+  --radius-campo: 6px;
+  --radius-boton: 8px;
+  --radius-panel: 12px;
+  --radius-dialogo: 16px;
+
+  --shadow-panel: var(--dg-sombra-panel);
+  --shadow-dialogo: var(--dg-sombra-dialogo);
+  --shadow-boton: var(--dg-sombra-boton);
+
+  --breakpoint-sm: 640px;
+  --breakpoint-md: 820px;
+  --breakpoint-lg: 1024px;
+  --breakpoint-xl: 1280px;
+}

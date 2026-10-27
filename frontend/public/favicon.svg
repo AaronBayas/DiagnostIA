@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
+  <title>DiagnostIA</title>
+  <style>
+    .t { stroke: #1F3A5F; }
+    .n { fill: #27609D; }
+    @media (prefers-color-scheme: dark) { .t { stroke: #E7EEF7; } .n { fill: #60A5FA; } }
+  </style>
+  <circle class="t" cx="13" cy="13" r="8.5" stroke-width="2.4"/>
+  <circle class="n" cx="13" cy="13" r="2.6"/>
+  <path class="t" d="M19.2 19.2 L22 22 L24 19.5 L26 25 L28 23" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
