@@ -1,0 +1,2063 @@
+# DiagnostIA: especificación completa para Claude Code
+
+> **Para Claude Code.** Este documento es la fuente de verdad del proyecto. Constrúyelo completo, por fases (sección 17), sin cambiar las reglas de negocio, el modelo de datos ni el alcance aprobado. Si algo no está definido aquí, elige la opción más simple que respete este documento y anótala en `docs/decisiones.md`. No uses emojis en el código, la interfaz, los mensajes ni la documentación.
+
+---
+
+## 0. Cómo trabajar con este documento
+
+1. Lee el documento completo antes de escribir código.
+2. El diseño de referencia está en Figma Make: <https://www.figma.com/make/GMZQCjvGbeTDenuyy0Kdax/Dise%C3%B1o-UX-UI>. Ese código (React + Vite + Tailwind v4, un solo `App.tsx` con su `index.css`) es la **referencia visual**: respeta su composición, jerarquía, espaciado y colores, pero rehazlo con la arquitectura de la sección 7. **No lo copies tal cual**: tiene datos fijos, simulaciones y cuatro errores de sintaxis de TypeScript (líneas 2352, 2353, 3140 y 4367, tipos sin `;` entre miembros).
+3. Donde la sección 10 (pantallas) contradiga al Figma, **manda este documento**: incorpora los cambios pedidos después del diseño.
+4. Trabaja por fases (sección 17). Al cerrar cada fase, ejecuta sus pruebas y la lista de verificación antes de seguir.
+5. Mantén `docs/decisiones.md` con cada decisión técnica no trivial (fecha, decisión, motivo).
+
+---
+
+## 1. Contexto del proyecto
+
+| Campo | Valor |
+|:--|:--|
+| Universidad | Universidad Estatal de Milagro (UNEMI), Ingeniería de Software |
+| Modalidad | Estudio de caso práctico (forma UNEMI-CS-001-23, aprobada) |
+| Título | Aplicativo web para la gestión y seguimiento de reparaciones de equipos electrónicos con apoyo al diagnóstico mediante inteligencia artificial |
+| Autores | Aaron Alejandro Bayas Caicedo (@AaronBayas) · Jostin Fernando Chalan Mora (@jostin49) |
+| Tutora | Ing. Paulina Sofía Valle Oñate |
+| Producto | **DiagnostIA** (nombre del sistema) |
+| Negocio de ejemplo | **Servitec**, Centro Servicio Norte (nombre y datos salen de `MAE_CONFIGURACION_TALLER`) |
+
+**Problema.** En los talleres de reparación de laptops, impresoras, CPU y monitores, el diagnóstico depende del criterio individual del técnico y el cliente no sabe en qué etapa está su equipo, salvo que llame o vaya al local.
+
+**Solución.** Un aplicativo web con tres roles:
+- **Administrador:** crea y gestiona las credenciales de los técnicos y supervisa los indicadores.
+- **Técnico:** registra ingresos, pide diagnósticos asistidos por IA (GPT-4o, texto e imagen), valida el diagnóstico, emite órdenes de trabajo y avanza los estados.
+- **Cliente:** sin cuenta, autoriza el ingreso por correo, consulta el avance con un código y los 4 últimos dígitos de su teléfono, y acepta o rechaza la orden de trabajo.
+
+**Funcionalidades aprobadas (no se pueden quitar):**
+1. Registro del equipo y ticket con código único de seguimiento.
+2. Diagnóstico inteligente: análisis de síntomas e imágenes con IA (daño y procedimiento sugeridos).
+3. Validación del diagnóstico por el técnico y registro del diagnóstico final.
+4. Actualización de estados: Recibido, Diagnóstico, En reparación, Pruebas, Listo (y Cancelado).
+5. Consulta del cliente en tiempo real, con código, sin login.
+6. Notificaciones automáticas por WhatsApp (y correo): orden de servicio, código, cambios y finalización.
+7. Comprobante final: en este sistema se llama **Orden de trabajo** (sin IVA y sin validez tributaria).
+8. Panel administrativo con indicadores: tickets, tiempos y carga de trabajo por técnico.
+
+**Fuera del alcance:** inventario y predicción de repuestos, pasarelas de pago y cobros en línea, autorregistro de técnicos, cuentas de cliente, facturación electrónica del SRI.
+
+---
+
+## 2. Glosario
+
+| Término | Significado |
+|:--|:--|
+| Ticket | Orden de servicio de un equipo ingresado. Tiene un código público de seguimiento. |
+| Confirmación de ingreso | Correo que recibe el cliente con la copia del formulario y los términos. Sin su aceptación, el ticket no se crea. |
+| Orden de trabajo (OT) | Presupuesto versionado que el cliente acepta o rechaza. Una versión enviada no se edita: se crea otra. |
+| Costo de revisión | Valor que paga el cliente si rechaza la orden ($10,00 por defecto, configurable). |
+| Diagnóstico IA | Sugerencia de GPT-4o: daño, procedimiento, referencias y confianza orientativa. |
+| Diagnóstico final | Decisión del técnico. Puede basarse en una sugerencia de IA o no. |
+| Estado de registro | `ACTIVO`, `INACTIVO` o `ELIMINADO`. Es el borrado lógico; existe en todas las tablas. |
+| Estado de reparación | `RECIBIDO` → `DIAGNOSTICO` → `EN_REPARACION` → `PRUEBAS` → `LISTO`, o `CANCELADO`. |
+
+---
+
+## 3. Stack tecnológico
+
+| Capa | Tecnología | Notas |
+|:--|:--|:--|
+| Frontend | React 19, TypeScript 5 (estricto), Vite, Tailwind CSS v4 | Igual que la exportación de Figma Make. |
+| Enrutamiento y datos | React Router 7, TanStack Query 5 | Caché, reintentos y *polling*. |
+| Formularios | React Hook Form + Zod | Esquemas compartidos de validación en el cliente. |
+| Íconos | Lucide React | Un único set de íconos, trazo 1.75. |
+| Fechas | date-fns con locale `es` | Zona `America/Guayaquil`. |
+| Backend | Python 3.12, FastAPI, Pydantic v2 | API REST bajo `/api/v1`. |
+| ORM y migraciones | SQLAlchemy 2.0 (async, psycopg 3), Alembic | La migración inicial ejecuta el SQL de la sección 8. |
+| Base de datos | PostgreSQL 16 | Nombres en mayúsculas **sin comillas**. |
+| IA | API de OpenAI, modelo GPT-4o con Structured Outputs | Modelo configurable (`OPENAI_MODEL`). |
+| Correo | SMTP (`aiosmtplib`) | Mailpit en desarrollo. |
+| WhatsApp | WhatsApp Business Cloud API (Meta) | Proveedor de consola en desarrollo. |
+| PDF | WeasyPrint (plantilla HTML) | Orden de trabajo descargable. |
+| Contraseñas | argon2id (`argon2-cffi`) | |
+| Tareas en segundo plano | Bucle `asyncio` propio con tabla como cola | Reintentos de avisos y vencimiento de confirmaciones. |
+| Contenedores | Docker Compose: `db`, `mailpit`, `api`, `web` | |
+| Pruebas | pytest + httpx + testcontainers (backend); Vitest + Testing Library (frontend); Playwright (E2E) | |
+| Calidad | Ruff, mypy estricto (backend); ESLint, Prettier (frontend) | |
+
+**Comunicación cliente-servidor:** REST JSON sobre HTTPS. El frontend consume la API mediante el proxy de Vite en desarrollo (`/api` → `http://localhost:8000`) y el mismo dominio en producción, así que no hace falta CORS abierto.
+
+**Actualización "en tiempo real":** *polling* con TanStack Query:
+- 30 s en el portal del cliente y en la campana de notificaciones.
+- 5 s mientras el técnico espera la confirmación del cliente.
+- Al volver a enfocar la pestaña.
+
+No se usan WebSockets.
+
+---
+
+## 4. Requerimientos funcionales
+
+| ID | Requerimiento | Rol | Prioridad |
+|:--|:--|:--|:--|
+| RF-01 | Iniciar sesión con usuario y contraseña; bloquear 15 min tras 5 intentos fallidos consecutivos. | Adm, Téc | Alta |
+| RF-02 | Obligar a cambiar la contraseña provisional en el primer ingreso. | Téc | Alta |
+| RF-03 | Cerrar sesión y expirar la sesión por inactividad (30 min). | Adm, Téc | Alta |
+| RF-04 | Crear técnicos con nombres, dos apellidos, correo, foto opcional y **una o varias especialidades**; generar usuario (inicial del nombre + primer apellido + inicial del segundo apellido) y contraseña provisional mostrada una sola vez. | Adm | Alta |
+| RF-05 | Activar e inactivar técnicos; eliminar (borrado lógico) solo si no tienen tickets activos. | Adm | Alta |
+| RF-06 | Reasignar el técnico responsable de un ticket activo a otro técnico activo con la especialidad del equipo. | Adm | Media |
+| RF-07 | Ver indicadores: tickets activos, finalizados del mes, cancelados del mes, tickets por estado, carga por técnico y tiempo promedio por estado (28 días). | Adm | Alta |
+| RF-08 | Listar los 3 últimos tickets ingresados y abrir el detalle completo de cualquiera. | Adm | Alta |
+| RF-09 | Ver en la carga por técnico la foto, el nombre y el número de tickets activos de cada técnico, y abrir su listado de tickets. | Adm | Alta |
+| RF-10 | Consultar todos los tickets con búsqueda (código, cliente, equipo, serial) y filtros (estado, técnico, rango de fechas). | Adm | Alta |
+| RF-11 | Registrar un nuevo ingreso: cliente, equipo, recepción, técnico responsable (filtrado por especialidad) y de 1 a 3 fotos. | Téc | Alta |
+| RF-12 | Avisar si el número de serie ya ingresó antes y permitir ver su historial. | Téc | Media |
+| RF-13 | Enviar al correo del cliente la copia del formulario y los términos con el botón "Aceptar ingreso del equipo"; el enlace vence a las 24 h (configurable). | Téc, Cli | Alta |
+| RF-14 | Habilitar "Guardar ingreso" solo cuando el cliente aceptó; al guardar, crear cliente, equipo, ticket, código y fotos en una transacción. | Téc | Alta |
+| RF-15 | Al guardar el ingreso, notificar al cliente por WhatsApp y correo con el código y el enlace de seguimiento. | Sistema | Alta |
+| RF-16 | Calcular fechas estimadas por etapa al crear el ticket y permitir que el técnico las edite. | Téc | Media |
+| RF-17 | Consultar "Mis tickets" en lista o Kanban, con búsqueda y filtros, y una búsqueda rápida por código o serial. | Téc | Alta |
+| RF-18 | Avanzar el estado del ticket de a un paso, con nota opcional, respetando las reglas de la sección 9. | Téc | Alta |
+| RF-19 | Solicitar un análisis de IA por imágenes (1 a 3 fotos + síntomas) o por recepción (sin fotos); ver estados pendiente, completado y fallido, y reintentar. | Téc | Alta |
+| RF-20 | Aprobar, ajustar o rechazar cada sugerencia de IA; aprobar o ajustar copia la sugerencia al formulario de diagnóstico final. | Téc | Alta |
+| RF-21 | Registrar y editar el diagnóstico final (daño, procedimiento, notas). | Téc | Alta |
+| RF-22 | Crear la orden de trabajo en borrador con líneas (mano de obra, repuesto, otro), cantidad y precio; total en vivo; **sin IVA**. | Téc | Alta |
+| RF-23 | Enviar la orden: bloquea la versión y notifica al cliente por WhatsApp y correo con el enlace de seguimiento. | Téc | Alta |
+| RF-24 | Corregir una orden enviada creando una nueva versión con las líneas copiadas; la versión pendiente anterior pasa a "Reemplazada". | Téc | Alta |
+| RF-25 | Ver el registro de notificaciones del ticket y reintentar las fallidas. | Téc | Media |
+| RF-26 | Ver el historial del ticket (línea de tiempo de eventos) y los otros equipos e ingresos anteriores del cliente. | Téc, Adm | Media |
+| RF-27 | Consultar el estado con código + 4 últimos dígitos del teléfono; bloquear tras 5 fallos en 15 min por IP o por código. | Cli | Alta |
+| RF-28 | Ver progreso con fecha real de cada etapa alcanzada y fecha estimada de las siguientes ("Recibido" muestra la fecha de recepción). | Cli | Alta |
+| RF-29 | Aceptar o rechazar la orden de trabajo, con explicación clara del rechazo y del costo de revisión ($10,00). | Cli | Alta |
+| RF-30 | Ver diferencias entre versiones de la orden (líneas nuevas, modificadas y eliminadas) e historial de versiones. | Cli | Media |
+| RF-31 | Descargar en PDF la orden de trabajo aceptada. | Cli | Media |
+| RF-32 | Leer los términos y condiciones vigentes desde el portal. | Cli | Alta |
+| RF-33 | Recibir notificaciones internas: administradores (ticket creado, finalizado, cancelado) y técnicos (ticket asignado, orden aceptada o rechazada). | Adm, Téc | Media |
+| RF-34 | Editar el propio perfil (nombres, correo, foto) y cambiar la contraseña. | Adm, Téc | Media |
+| RF-35 | Alternar tema claro y oscuro y recordar la preferencia. | Todos | Baja |
+
+## 5. Requerimientos no funcionales
+
+| ID | Categoría | Requerimiento |
+|:--|:--|:--|
+| RNF-01 | Seguridad | Contraseñas con argon2id; nunca se guardan ni registran en texto plano. Política: mínimo 8 caracteres, al menos una letra y un número. |
+| RNF-02 | Seguridad | Sesión con JWT en cookie `HttpOnly`, `Secure` y `SameSite=Strict`; acceso 30 min y renovación 8 h; los cambios de contraseña revocan las sesiones. |
+| RNF-03 | Seguridad | Autorización por rol en cada endpoint (dependencias de FastAPI). El técnico solo modifica sus propios tickets. |
+| RNF-04 | Seguridad | Portal público: mensaje de error genérico (no revela qué dato falló), limitación por IP y por código, registro en `HIS_INTENTOS_ACCESO`. |
+| RNF-05 | Seguridad | Token de confirmación aleatorio de 32 bytes; solo se guarda su hash SHA-256; de un solo uso; vence según `CFG_HORAS_EXPIRACION_CIN`. |
+| RNF-06 | Seguridad | Las fotos solo se sirven a usuarios autenticados; el cliente nunca las ve. Validar tipo real (firma del archivo) y tamaño (máx. 8 MB). |
+| RNF-07 | Privacidad | Cumplir la LOPDP de Ecuador: consentimiento registrado (`CLI_FECHA_CONSENTIMIENTO`, versión de términos aceptada, IP); el serial se muestra enmascarado al cliente. |
+| RNF-08 | Rendimiento | Respuesta p95 menor a 500 ms en endpoints que no llaman a IA; consulta pública p95 menor a 300 ms. |
+| RNF-09 | Rendimiento | El análisis de IA es asíncrono: la interfaz muestra "pendiente" y consulta el resultado; tiempo máximo de espera 60 s. |
+| RNF-10 | Disponibilidad | Si OpenAI, WhatsApp o SMTP fallan, el flujo principal sigue: el análisis queda `FALLIDA` con reintento, y el aviso queda `FALLIDO` con hasta 3 reintentos automáticos (1, 5 y 15 min). |
+| RNF-11 | Integridad | Reglas críticas duplicadas en servicios y en la base (triggers de la sección 8). Operaciones compuestas en una sola transacción. |
+| RNF-12 | Usabilidad | Interfaz en español de Ecuador, sin jerga técnica para el cliente, con mensajes de error que dicen cómo resolverlo. |
+| RNF-13 | Accesibilidad | WCAG 2.1 AA: contraste 4.5:1, foco visible, navegación por teclado, `aria-label` en botones con solo ícono, diálogos con `role="dialog"`, foco atrapado y cierre con Escape. Texto base 14 px; nunca menos de 12 px. |
+| RNF-14 | Diseño adaptable | Funciona de 360 px a 1920 px; el portal del cliente se diseña primero para móvil. |
+| RNF-15 | Mantenibilidad | Arquitectura por capas (sección 7), código limpio (sección 7.3), cobertura de pruebas del backend de al menos 80 % en servicios. |
+| RNF-16 | Portabilidad | Todo se levanta con `docker compose up`; la configuración va por variables de entorno (`.env`). |
+| RNF-17 | Observabilidad | Logs estructurados JSON con `request_id`; sin datos personales ni tokens en los logs. |
+| RNF-18 | Formato | Moneda en dólares con coma decimal (`$1.234,50`); fechas `14 jun 2026 · 09:24`; zona horaria `America/Guayaquil`. |
+| RNF-19 | Compatibilidad | Últimas dos versiones de Chrome, Edge, Firefox y Safari (escritorio y móvil). |
+| RNF-20 | IA | El modelo responde en JSON validado contra un esquema estricto; la confianza se presenta como orientativa, nunca como probabilidad. |
+
+---
+
+## 6. Actores, historias de usuario y casos de uso
+
+### 6.1 Actores
+
+| Actor | Descripción |
+|:--|:--|
+| Administrador | Gestiona técnicos y supervisa el taller. Solo consulta tickets; no los opera, salvo reasignar. |
+| Técnico | Atiende equipos de sus especialidades. |
+| Cliente | Persona que entrega el equipo. No tiene cuenta. |
+| Sistema | Servicios automáticos: notificaciones, vencimientos, fechas estimadas. |
+| OpenAI (GPT-4o) | Servicio externo de diagnóstico. |
+| WhatsApp Business / SMTP | Servicios externos de mensajería. |
+
+### 6.2 Historias de usuario
+
+Formato: *Como [rol], quiero [acción] para [beneficio].* Cada historia incluye sus criterios de aceptación (CA).
+
+**Épica 1: Acceso**
+
+- **HU-01. Iniciar sesión.** Como miembro del personal, quiero entrar con mi usuario y contraseña para usar el sistema según mi rol.
+  - CA1: Con datos correctos entro al dashboard de mi rol.
+  - CA2: Con datos incorrectos veo "Usuario o contraseña incorrectos" sin saber cuál falló.
+  - CA3: Al quinto fallo seguido la cuenta se bloquea 15 min y veo la cuenta regresiva.
+  - CA4: Un usuario `INACTIVO` o `ELIMINADO` no puede entrar ("Tu cuenta está desactivada. Contacta al administrador").
+- **HU-02. Cambiar contraseña provisional.** Como técnico nuevo, quiero cambiar mi contraseña provisional al entrar por primera vez para que solo yo la conozca.
+  - CA1: Mientras `USR_DEBE_CAMBIAR_CONTRASENA` sea verdadero, cualquier ruta me lleva a esta pantalla.
+  - CA2: La nueva contraseña cumple RNF-01, es distinta de la provisional y se confirma dos veces.
+- **HU-03. Cerrar sesión.** Como miembro del personal, quiero cerrar sesión para proteger mi cuenta en equipos compartidos.
+
+**Épica 2: Administración de técnicos**
+
+- **HU-04. Crear técnico.** Como administrador, quiero crear técnicos con una o varias especialidades para que atiendan los equipos que conocen.
+  - CA1: El usuario se genera en vivo, sin tildes ni espacios, y si existe se agrega un número (`abayasc2`).
+  - CA2: Es obligatorio elegir al menos una especialidad.
+  - CA3: La contraseña provisional se muestra una sola vez, con botón Copiar que copia exactamente lo mostrado (generada en el servidor, no en cada render).
+  - CA4: El correo no puede repetirse, sin distinguir mayúsculas.
+- **HU-05. Activar e inactivar técnico.** Como administrador, quiero desactivar temporalmente a un técnico para que no reciba ingresos ni pueda entrar.
+  - CA1: Un técnico con tickets activos no se puede inactivar ni eliminar; el sistema ofrece reasignarlos.
+- **HU-06. Eliminar técnico.** Como administrador, quiero quitar el acceso a un técnico que dejó el taller sin perder su historial (borrado lógico).
+- **HU-07. Reasignar ticket.** Como administrador, quiero reasignar un ticket activo a otro técnico con la especialidad del equipo para no detener el trabajo.
+
+**Épica 3: Supervisión**
+
+- **HU-08. Ver indicadores.** Como administrador, quiero ver los indicadores del taller para tomar decisiones.
+- **HU-09. Últimos tickets.** Como administrador, quiero ver los 3 últimos tickets ingresados y abrir toda su información.
+  - CA1: Orden por fecha de ingreso descendente.
+  - CA2: El detalle muestra cliente (nombre, teléfono, correo, identificación), equipo (tipo, marca, modelo, color, serial), recepción, técnico, fotos, diagnósticos de IA, diagnóstico final, todas las versiones de la orden, notificaciones, fechas estimadas e historial.
+- **HU-10. Carga por técnico.** Como administrador, quiero ver la foto, el nombre y los tickets activos de cada técnico y, al seleccionarlo, su listado de tickets.
+  - CA1: Sin barra de progreso ni botón "Ver equipo".
+  - CA2: Se listan todos los técnicos activos (con desplazamiento si son muchos).
+- **HU-11. Consultar tickets.** Como administrador, quiero buscar y filtrar todos los tickets para supervisar el trabajo.
+
+**Épica 4: Ingreso de equipos**
+
+- **HU-12. Registrar ingreso.** Como técnico, quiero registrar cliente, equipo, recepción y fotos para iniciar el servicio.
+  - CA1: Teléfono de 10 dígitos que empieza en 09; correo obligatorio y válido; cédula de 10 dígitos o RUC de 13, opcional.
+  - CA2: Al escribir una cédula o teléfono ya registrados, se ofrece autocompletar el cliente.
+  - CA3: "Técnico responsable" solo lista técnicos activos con la especialidad del tipo elegido; por defecto, yo mismo si tengo esa especialidad.
+  - CA4: La marca "Otra" abre el campo "Nueva marca", que se guarda en el catálogo al crear el ticket.
+- **HU-13. Confirmación del cliente.** Como técnico, quiero enviar la copia del formulario al correo del cliente para que autorice el ingreso y acepte los términos antes de guardar.
+  - CA1: "Confirmar por el cliente" se activa solo con el formulario válido.
+  - CA2: Tras enviar, el formulario queda bloqueado. Si el técnico pulsa "Editar datos", la confirmación se anula y hay que enviarla otra vez.
+  - CA3: Cuando el cliente acepta, el estado cambia solo (consulta cada 5 s) y se activa "Guardar ingreso".
+  - CA4: Puedo reenviar el correo o anular la confirmación; un enlace vencido se muestra como "Expirada".
+- **HU-14. Aceptar el ingreso (cliente).** Como cliente, quiero revisar los datos de mi equipo y los términos en el correo y aceptar con un botón.
+  - CA1: El enlace abre una página con el resumen, los términos completos y una casilla "Leí y acepto los términos y condiciones", obligatoria para el botón "Aceptar ingreso del equipo".
+  - CA2: Se guarda la fecha, la IP y la versión de términos aceptada.
+  - CA3: Un enlace usado, anulado o vencido muestra un mensaje claro y el teléfono del taller.
+- **HU-15. Guardar ingreso y código.** Como técnico, quiero guardar el ingreso para generar el ticket y su código.
+  - CA1: El cliente recibe por WhatsApp y correo: aviso de ingreso, código y enlace `https://<dominio>/seguimiento?codigo=<CODIGO>`.
+  - CA2: Se crean las fechas estimadas por etapa y el estado inicial Recibido.
+
+**Épica 5: Diagnóstico**
+
+- **HU-16. Análisis por imágenes.** Como técnico, quiero que la IA analice de 1 a 3 fotos con los síntomas para orientar el diagnóstico.
+- **HU-17. Análisis por recepción.** Como técnico, quiero que la IA analice solo los datos de recepción cuando las fotos no aportan.
+- **HU-18. Validar sugerencia.** Como técnico, quiero aprobar, ajustar o rechazar cada sugerencia para que quede mi criterio registrado.
+  - CA1: "Aprobar" copia daño y procedimiento al diagnóstico final y vincula la sugerencia (`DIA_ID`).
+  - CA2: "Ajustar" hace lo mismo, pero deja los campos para editar.
+  - CA3: "Rechazar" pide confirmación y no copia nada.
+- **HU-19. Diagnóstico final.** Como técnico, quiero registrar el diagnóstico definitivo para emitir la orden de trabajo.
+
+**Épica 6: Orden de trabajo**
+
+- **HU-20. Crear y enviar orden.** Como técnico, quiero armar la orden con mano de obra y repuestos y enviarla al cliente para su autorización.
+  - CA1: Solo en Diagnóstico o En reparación, y con diagnóstico final registrado.
+  - CA2: Precio con hasta 2 decimales (10, 10,50); cantidad mayor a 0; total en vivo, sin IVA.
+  - CA3: Al enviar, el cliente recibe WhatsApp y correo: "Te enviamos una orden de trabajo" con el enlace de seguimiento.
+- **HU-21. Corregir orden.** Como técnico, quiero crear una nueva versión cuando detecto daños adicionales para pedir otra autorización (término c).
+- **HU-22. Responder orden (cliente).** Como cliente, quiero aceptar o rechazar la orden sabiendo exactamente qué implica.
+  - CA1: Antes de decidir, veo qué significa rechazar: se cancela la reparación, se cobra el costo de revisión ($10,00) por el diagnóstico ya hecho y se coordina la devolución del equipo.
+  - CA2: Cada decisión pide confirmación en un diálogo.
+  - CA3: Aceptar avisa al técnico. Rechazar cancela el ticket y avisa al técnico y a los administradores.
+
+**Épica 7: Seguimiento**
+
+- **HU-23. Avanzar estado.** Como técnico, quiero avanzar el estado de a un paso con una nota para que el cliente vea el progreso.
+  - CA1: Pasar a En reparación o a Pruebas exige que la última orden enviada esté aceptada; si no, el botón queda desactivado con el motivo visible.
+  - CA2: Cada cambio notifica al cliente por WhatsApp.
+- **HU-24. Consultar estado (cliente).** Como cliente, quiero ver en qué etapa está mi equipo con fechas reales y estimadas.
+- **HU-25. Equipo listo.** Como cliente, quiero saber que mi equipo está listo, dónde retirarlo y descargar la orden aceptada.
+- **HU-26. Fechas estimadas.** Como técnico, quiero ajustar las fechas estimadas para que el cliente tenga expectativas reales.
+
+**Épica 8: Comunicación y cuenta**
+
+- **HU-27. Registro de notificaciones.** Como técnico, quiero ver qué avisos se enviaron y reintentar los fallidos.
+- **HU-28. Notificaciones internas.** Como personal, quiero una campana con mis avisos sin leer.
+- **HU-29. Perfil.** Como personal, quiero actualizar mis datos, mi foto y mi contraseña.
+- **HU-30. Historial del cliente.** Como técnico, quiero ver los otros equipos e ingresos anteriores del cliente para diagnosticar mejor.
+
+### 6.3 Casos de uso
+
+| ID | Caso de uso | Actor principal | HU |
+|:--|:--|:--|:--|
+| CU-01 | Iniciar sesión | Personal | HU-01, 02 |
+| CU-02 | Gestionar técnicos | Administrador | HU-04, 05, 06 |
+| CU-03 | Reasignar ticket | Administrador | HU-07 |
+| CU-04 | Supervisar indicadores y tickets | Administrador | HU-08 a 11 |
+| CU-05 | Registrar ingreso con confirmación del cliente | Técnico, Cliente | HU-12 a 15 |
+| CU-06 | Solicitar y validar diagnóstico IA | Técnico, OpenAI | HU-16 a 18 |
+| CU-07 | Registrar diagnóstico final | Técnico | HU-19 |
+| CU-08 | Gestionar orden de trabajo | Técnico | HU-20, 21 |
+| CU-09 | Responder orden de trabajo | Cliente | HU-22 |
+| CU-10 | Avanzar estado del ticket | Técnico | HU-23, 26 |
+| CU-11 | Consultar estado de la reparación | Cliente | HU-24, 25 |
+| CU-12 | Enviar y reintentar notificaciones | Sistema | HU-15, 20, 27 |
+| CU-13 | Gestionar perfil | Personal | HU-29 |
+
+**CU-05. Registrar ingreso con confirmación del cliente**
+- **Precondición:** técnico autenticado y activo; términos vigentes cargados.
+- **Flujo principal:**
+  1. El técnico abre "Nuevo ingreso" y completa cliente, equipo, recepción, técnico responsable y fotos.
+  2. Pulsa "Confirmar por el cliente".
+  3. El sistema valida, sube las fotos a almacenamiento temporal y crea `TRA_CONFIRMACIONES_INGRESO` (`PENDIENTE`, vence en 24 h).
+  4. Envía el correo con la copia del formulario, los términos y el botón "Aceptar ingreso del equipo". Registra el aviso `CONFIRMACION_INGRESO`.
+  5. El cliente abre el enlace, revisa, marca "Leí y acepto" y pulsa "Aceptar ingreso del equipo".
+  6. El sistema marca `ACEPTADA` (fecha, IP y versión de términos).
+  7. La pantalla del técnico detecta la aceptación y activa "Guardar ingreso".
+  8. El técnico guarda. En una transacción el sistema:
+     - crea o reutiliza el cliente (`CLI_FECHA_CONSENTIMIENTO` = aceptación);
+     - crea o reutiliza el equipo y, si aplica, la marca nueva;
+     - crea el ticket con su código;
+     - registra el estado `RECIBIDO`;
+     - mueve las fotos;
+     - crea las fechas estimadas;
+     - vincula `CIN.TKT_ID`.
+  9. El sistema encola WhatsApp y correo `ORDEN_SERVICIO` con código y enlace, avisa a los administradores (`TICKET_CREADO`) y, si el responsable es otro técnico, a ese técnico (`TICKET_ASIGNADO`).
+  10. Muestra "Ticket creado correctamente" con el código.
+- **Flujos alternativos:**
+  - 5a. El enlace venció: la página lo informa; el técnico ve "Expirada" y puede reenviar (nuevo token).
+  - 5b. El cliente no responde: el técnico puede anular o reenviar.
+  - 4a. El correo falla: el técnico ve "No se pudo enviar el correo" con "Reintentar" y puede corregir el correo.
+  - 8a. Otro técnico registró el mismo serial mientras tanto: se reutiliza el equipo.
+- **Postcondición:** ticket `RECIBIDO`, cliente notificado, confirmación vinculada.
+
+**CU-06. Solicitar y validar diagnóstico IA**
+- **Precondición:** ticket en Recibido o Diagnóstico, del técnico autenticado.
+- **Flujo principal:**
+  1. El técnico elige el tipo de análisis. Para "Imágenes" marca de 1 a 3 fotos; para "Recepción" no se usan fotos.
+  2. Pulsa "Solicitar análisis".
+  3. El sistema crea `TRA_DIAGNOSTICOS_IA` (`PENDIENTE`), responde 202 y llama a OpenAI en segundo plano con el esquema estricto (sección 12).
+  4. Guarda daño, procedimiento, confianza, referencias, JSON, latencia y tokens, y pasa a `COMPLETADA`.
+  5. La interfaz, que consulta cada 2 s, muestra el resultado.
+  6. El técnico pulsa Aprobar, Ajustar o Rechazar; el sistema guarda la validación.
+- **Flujos alternativos:**
+  - 3a. Error o tiempo agotado (60 s): `FALLIDA` con mensaje; botón "Reintentar" crea una nueva solicitud.
+  - 3b. Respuesta que no cumple el esquema: `FALLIDA` ("La respuesta de la IA no tuvo el formato esperado").
+- **Nota:** si el ticket está en Recibido y es la primera solicitud, el sistema pregunta: "¿Pasar el ticket a Diagnóstico?" (Sí o No).
+
+**CU-08. Gestionar orden de trabajo**
+- **Precondición:** ticket en Diagnóstico o En reparación, diagnóstico final registrado.
+- **Flujo principal:**
+  1. El técnico abre la pestaña "Orden de trabajo"; si no hay versiones, pulsa "Crear orden de trabajo" y se crea la versión 1 en borrador, con los datos del cliente como copia.
+  2. Agrega, edita o quita líneas; el total se actualiza en vivo.
+  3. Pulsa "Enviar orden de trabajo" y confirma en el diálogo.
+  4. El sistema cambia a `ENVIADA` (bloqueada), copia el costo de revisión vigente y encola WhatsApp y correo `ORDEN_TRABAJO_ENVIADA` con el enlace de seguimiento.
+- **Flujo alternativo:**
+  - 3a. Corrección: sobre una versión enviada, "Crear nueva versión" copia las líneas a un borrador nuevo. Al enviarlo, la anterior pendiente pasa a `REEMPLAZADA`.
+- **Excepciones:** sin líneas o sin diagnóstico final, el botón Enviar queda desactivado con el motivo.
+
+**CU-09. Responder orden de trabajo**
+- **Precondición:** el cliente consultó su ticket y existe una versión `ENVIADA`.
+- **Flujo principal:**
+  1. El cliente ve la tarjeta "Tu autorización es necesaria", con el detalle, el total y la explicación del rechazo.
+  2. Pulsa "Aceptar orden de trabajo".
+  3. Confirma en el diálogo.
+  4. El sistema marca `ACEPTADA` y avisa al técnico (`ORDEN_TRABAJO_ACEPTADA`).
+- **Flujo alternativo:**
+  - 2a. Rechazo: el diálogo repite las consecuencias y el costo; el sistema marca `RECHAZADA` y, en la misma transacción, registra `CANCELADO` (sin técnico). Avisa al técnico y a los administradores, y el portal muestra la pantalla de cancelación.
+
+**CU-10. Avanzar estado del ticket**
+- **Flujo principal:**
+  1. El técnico pulsa "Avanzar estado" y el diálogo muestra el estado siguiente y una nota opcional.
+  2. Confirma; el sistema inserta en `HIS_ESTADOS_TICKET` (el trigger valida y sincroniza).
+  3. El sistema encola WhatsApp `CAMBIO_ESTADO` y, al llegar a Listo, WhatsApp y correo `AVISO_FINALIZACION`. En Listo y Cancelado avisa a los administradores.
+- **Excepción:** regla incumplida; el botón está desactivado y su ayuda dice qué falta.
+
+**CU-11. Consultar estado de la reparación**
+- **Flujo principal:**
+  1. El cliente abre el enlace (o `/seguimiento`), escribe el código y los 4 últimos dígitos y pulsa "Consultar estado".
+  2. El sistema valida, registra el intento y emite una sesión pública de 30 min (cookie limitada a `/api/v1/publico`).
+  3. Muestra el resultado y lo refresca cada 30 s.
+- **Flujo alternativo:**
+  - 2a. Datos incorrectos: mensaje genérico. A los 5 fallos en 15 min, por IP o por código, se bloquea con cuenta regresiva.
+
+**CU-02, CU-03, CU-04, CU-07, CU-12 y CU-13** siguen el patrón anterior. Su comportamiento detallado está en las pantallas (sección 10) y en las reglas (sección 9).
+
+---
+
+## 7. Arquitectura
+
+### 7.1 Vista general
+
+```
+Navegador (React SPA)
+   │  HTTPS, JSON, cookies HttpOnly
+   ▼
+API REST FastAPI  ── /api/v1/auth, /admin, /tecnico, /publico, /confirmaciones
+   │   capas: routers → servicios (casos de uso) → repositorios → modelos ORM
+   │   adaptadores: OpenAI, WhatsApp, SMTP, almacenamiento, PDF
+   ├──► PostgreSQL 16 (esquema DiagnostIA v5, triggers de integridad)
+   ├──► OpenAI API (GPT-4o, Structured Outputs)
+   ├──► WhatsApp Business Cloud API / SMTP
+   └──► Almacenamiento de archivos (disco local `storage/`, intercambiable por S3)
+Trabajador en segundo plano (mismo proceso, tarea asyncio): cola de avisos, reintentos,
+vencimiento de confirmaciones, limpieza de fotos temporales.
+```
+
+### 7.2 Estructura del repositorio
+
+```
+diagnostia/
+├── docker-compose.yml
+├── .env.example
+├── README.md                      # cómo levantar todo (sección 15)
+├── docs/
+│   ├── decisiones.md
+│   ├── DiagnostIA_Especificacion.md  # esta especificación
+│   └── api.md                     # generado desde OpenAPI
+├── database/
+│   ├── 01_esquema.sql
+│   ├── 02_indices_especiales.sql
+│   ├── 03_reglas.sql
+│   ├── 04_vistas.sql
+│   └── 05_semilla.sql
+├── backend/
+│   ├── pyproject.toml
+│   ├── alembic.ini
+│   ├── alembic/versions/0001_esquema_inicial.py   # ejecuta database/*.sql en orden
+│   ├── app/
+│   │   ├── main.py                # crea la app, middlewares, routers, ciclo de vida
+│   │   ├── core/                  # config (pydantic-settings), seguridad, logging, errores, reloj
+│   │   ├── db/                    # engine, sesión, Base, unidad de trabajo
+│   │   ├── models/                # ORM SQLAlchemy, uno por tabla (nombres en mayúsculas)
+│   │   ├── schemas/               # DTO Pydantic de entrada y salida, por módulo
+│   │   ├── repositories/          # acceso a datos; sin reglas de negocio
+│   │   ├── services/              # casos de uso; reglas de negocio; transacciones
+│   │   ├── domain/                # enums, máquina de estados, valores (Dinero, CodigoSeguimiento)
+│   │   ├── adapters/
+│   │   │   ├── ai/                # puerto DiagnosticoIA + OpenAIDiagnostico + FalsoDiagnostico (pruebas)
+│   │   │   ├── messaging/         # puerto CanalMensajes + WhatsAppCloud + Smtp + Consola
+│   │   │   ├── storage/           # puerto Almacenamiento + DiscoLocal
+│   │   │   └── pdf/               # GeneradorPDF (WeasyPrint) + plantillas HTML
+│   │   ├── api/v1/                # routers: auth, admin, tecnico, publico, confirmaciones, archivos
+│   │   ├── api/deps.py            # sesión de BD, usuario actual, requiere_rol
+│   │   ├── workers/               # cola de avisos, vencimientos, limpieza
+│   │   ├── templates/             # correos (HTML + texto) y PDF
+│   │   └── cli.py                 # crear-admin, cargar-demo
+│   └── tests/                     # unit/, integration/, e2e_api/
+└── frontend/
+    ├── package.json
+    ├── vite.config.ts
+    ├── index.html
+    ├── public/                    # logo-servitec.png, logo-diagnostia.svg, favicon.svg
+    └── src/
+        ├── main.tsx
+        ├── app/                   # router, proveedores (QueryClient, Tema, Auth), layouts por rol
+        ├── design-system/         # tokens.css, componentes base (Button, Field, Badge, Modal, Table…)
+        ├── features/
+        │   ├── auth/              # login, cambio de contraseña
+        │   ├── admin/             # dashboard, tickets, tecnicos, perfil
+        │   ├── tecnico/           # dashboard, tickets, nuevo-ingreso, detalle (pestañas), perfil
+        │   ├── publico/           # seguimiento, confirmar-ingreso, terminos
+        │   └── shared/            # detalle de ticket reutilizable, notificaciones
+        ├── api/                   # cliente HTTP tipado, hooks de TanStack Query por recurso
+        ├── lib/                   # formato de dinero y fechas, validaciones Zod, utilidades
+        └── types/                 # tipos generados desde OpenAPI (openapi-typescript)
+```
+
+### 7.3 Código limpio en el servidor (obligatorio)
+
+1. **Capas estrictas.**
+   - Los routers solo traducen HTTP ↔ DTO y llaman a un servicio.
+   - Los servicios contienen las reglas y abren la transacción.
+   - Los repositorios solo consultan y persisten.
+   - Ninguna capa salta a otra.
+2. **Puertos y adaptadores.** OpenAI, WhatsApp, SMTP, almacenamiento y PDF se usan a través de interfaces (`Protocol`), inyectadas por dependencia. Las pruebas usan implementaciones falsas.
+3. **Patrones a aplicar:**
+   - *Repository* y *Unit of Work* (sesión por petición).
+   - *Strategy* para los canales de mensaje y los tipos de análisis IA.
+   - *State* para la máquina de estados del ticket (`domain/estado_ticket.py`, tabla de transiciones).
+   - *Factory* para construir el prompt de IA según el tipo de análisis.
+   - *Template Method* para las plantillas de mensajes.
+   - DTO con Pydantic para entrada y salida.
+4. **Funciones pequeñas** (menos de 30 líneas), con un solo propósito y nombres en español que dicen qué hacen: `enviar_orden_trabajo`, `avanzar_estado`.
+5. **Sin números mágicos:** las constantes van en `core/config.py` o en `MAE_CONFIGURACION_TALLER`.
+6. **Errores de dominio tipados** (`ReglaNegocioError`, `NoEncontradoError`, `PermisoError`), traducidos a HTTP en un solo manejador. Los errores `DG0xx` de los triggers se traducen al mismo formato. Formato de respuesta:
+   ```json
+   { "error": { "codigo": "ORDEN_SIN_LINEAS", "mensaje": "La orden necesita al menos una línea.", "campo": null } }
+   ```
+7. **Tipado estricto** (`mypy --strict`), Ruff sin advertencias, docstrings breves solo donde el nombre no basta.
+8. **Inmutabilidad del historial:** nunca se actualizan tablas `HIS_`.
+9. **Borrado lógico** siempre por `<ALIAS>_ESTADO`; las consultas operativas filtran `ELIMINADO`.
+10. **Transacciones compartidas:** ingreso, envío de orden y respuesta del cliente se hacen en una transacción cada uno. Los avisos se insertan en la misma transacción (patrón *outbox*) y el trabajador los envía después.
+11. **Fechas:** siempre `timestamptz` en UTC en la base; la conversión a `America/Guayaquil` se hace en la presentación.
+12. **Seguridad por defecto:** cada router declara su rol con `Depends(requiere_rol(...))`; ningún endpoint privado queda sin guardia (agrega una prueba que lo verifique).
+
+### 7.4 Frontend: principios
+
+- **Componentes de presentación separados** de los contenedores con datos (*hooks* de `api/`).
+- **Sistema de diseño propio** en `design-system/`: ningún color, tamaño o radio va escrito a mano en las pantallas; todo sale de los *tokens* (sección 11).
+- **Rutas protegidas por rol** con *layouts* distintos: `AdminLayout`, `TecnicoLayout`, `PublicoLayout`.
+- **Estados de carga, vacío y error** en cada vista, con esqueletos que respetan la forma final.
+- **Formularios** con React Hook Form + Zod; errores bajo cada campo, al salir del campo y al enviar.
+- **Accesibilidad** según RNF-13.
+
+---
+
+## 8. Base de datos PostgreSQL (v5)
+
+### 8.1 Resumen
+
+- **22 tablas:** 8 maestras (`MAE_`), 12 transaccionales (`TRA_`) y 2 históricas (`HIS_`).
+- **219 columnas, 36 llaves foráneas** (una por relación del diagrama), 14 tipos `ENUM`, 7 vistas y 23 triggers.
+- Probado en PostgreSQL 16: creación completa, flujo de un ticket de punta a punta y 12 reglas que deben fallar.
+
+**Convenciones.** Mayúsculas sin comillas. Cada columna lleva el alias de 3 letras de su tabla. Las FK se llaman igual que la PK referida, con sufijo de rol si hay dos (`USR_ID_TECNICO`). `<ALIAS>_ESTADO` es el estado de registro. En SQLAlchemy, declara los nombres en minúsculas (`__tablename__ = "mae_usuarios"`): PostgreSQL los guarda así.
+
+| Tabla | Alias | Tipo | Propósito |
+|:--|:--|:--|:--|
+| `MAE_USUARIOS` | `USR` | Maestra | Personal con acceso: administradores y técnicos |
+| `MAE_TIPOS_DISPOSITIVO` | `TDI` | Maestra | Catálogo de tipos de equipo |
+| `MAE_USUARIOS_ESPECIALIDADES` | `UES` | Maestra | Especialidades de cada técnico (una o varias) |
+| `MAE_CLIENTES` | `CLI` | Maestra | Clientes del taller, sin credenciales |
+| `MAE_MARCAS` | `MAR` | Maestra | Catálogo de marcas |
+| `MAE_DISPOSITIVOS` | `DIS` | Maestra | Equipos identificados por tipo, marca y serie |
+| `MAE_CONFIGURACION_TALLER` | `CFG` | Maestra | Parámetros del taller (fila única) |
+| `MAE_TERMINOS_CONDICIONES` | `TYC` | Maestra | Versiones de los términos y condiciones |
+| `TRA_TICKETS_SERVICIO` | `TKT` | Transaccional | Orden de servicio: núcleo del modelo |
+| `TRA_IMAGENES_TICKET` | `IMG` | Transaccional | Fotos del daño (1 a 3 por ticket) |
+| `TRA_DIAGNOSTICOS_FINALES` | `DFI` | Transaccional | Diagnóstico definitivo del técnico (1:1 con el ticket) |
+| `TRA_CONFIRMACIONES_INGRESO` | `CIN` | Transaccional | Aceptación del ingreso y de los términos por el cliente, antes de crear el ticket |
+| `TRA_DIAGNOSTICOS_IA` | `DIA` | Transaccional | Una fila por cada solicitud a GPT-4o |
+| `TRA_DIAGNOSTICOS_IA_IMAGENES` | `DII` | Transaccional | Puente N:M: fotos usadas por cada análisis |
+| `TRA_REFERENCIAS_DIAGNOSTICO` | `REF` | Transaccional | Enlaces sugeridos por la IA (sin verificar) |
+| `TRA_ORDENES_TRABAJO` | `ORT` | Transaccional | Versiones de la orden de trabajo (sin IVA, sin validez tributaria) |
+| `TRA_ORDENES_TRABAJO_DETALLE` | `ODT` | Transaccional | Líneas de cada versión de la orden de trabajo |
+| `TRA_FECHAS_ESTIMADAS` | `FES` | Transaccional | Fecha estimada de cada etapa, visible para el cliente |
+| `TRA_NOTIFICACIONES_CLIENTE` | `NCL` | Transaccional | Avisos al cliente por WhatsApp y correo |
+| `TRA_NOTIFICACIONES_USUARIO` | `NUS` | Transaccional | Avisos internos para administradores y técnicos |
+| `HIS_ESTADOS_TICKET` | `HET` | Histórica | Historial de estados (solo inserción) |
+| `HIS_INTENTOS_ACCESO` | `HIA` | Histórica | Intentos de consulta al portal público |
+
+
+**Diferencia con el diagrama validado:** se agregó una columna, `MAE_USUARIOS.USR_FOTO_CLAVE` (foto del técnico, opcional), porque el dashboard del administrador muestra la foto de cada técnico. Agrégala también al diagrama.
+
+### 8.2 Esquema (`database/01_esquema.sql`)
+
+```sql
+CREATE SEQUENCE SEQ_ORT_NUMERO;
+
+CREATE TYPE ESTADO_REGISTRO AS ENUM ('ACTIVO', 'INACTIVO', 'ELIMINADO');  -- Estado de registro, presente en las 22 tablas
+CREATE TYPE ROL_USUARIO AS ENUM ('ADMINISTRADOR', 'TECNICO');  -- Rol del personal
+CREATE TYPE ESTADO_REPARACION AS ENUM ('RECIBIDO', 'DIAGNOSTICO', 'EN_REPARACION', 'PRUEBAS', 'LISTO', 'CANCELADO');  -- Etapa de la reparación
+CREATE TYPE ESTADO_SOLICITUD_IA AS ENUM ('PENDIENTE', 'COMPLETADA', 'FALLIDA');  -- Resultado de la llamada a GPT-4o
+CREATE TYPE TIPO_ANALISIS_IA AS ENUM ('IMAGEN', 'RECEPCION');  -- Tipo de análisis de IA
+CREATE TYPE ESTADO_VALIDACION AS ENUM ('PENDIENTE', 'APROBADO', 'AJUSTADO', 'RECHAZADO');  -- Decisión del técnico sobre la sugerencia
+CREATE TYPE CANAL_NOTIFICACION AS ENUM ('WHATSAPP', 'CORREO');  -- Canal de aviso al cliente
+CREATE TYPE TIPO_NOTIFICACION_CLIENTE AS ENUM ('CONFIRMACION_INGRESO', 'ORDEN_SERVICIO', 'CAMBIO_ESTADO', 'ORDEN_TRABAJO_ENVIADA', 'AVISO_FINALIZACION');  -- Motivo del aviso al cliente
+CREATE TYPE ESTADO_ENVIO AS ENUM ('PENDIENTE', 'ENVIADO', 'ENTREGADO', 'FALLIDO');  -- Estado de entrega del aviso
+CREATE TYPE TIPO_NOTIFICACION_USUARIO AS ENUM ('TICKET_CREADO', 'TICKET_ASIGNADO', 'TICKET_FINALIZADO', 'TICKET_CANCELADO', 'ORDEN_TRABAJO_ACEPTADA', 'ORDEN_TRABAJO_RECHAZADA');  -- Motivo del aviso interno (administradores y técnicos)
+CREATE TYPE TIPO_REFERENCIA AS ENUM ('VIDEO', 'ARTICULO');  -- Tipo de enlace sugerido por la IA
+CREATE TYPE TIPO_ITEM_ORDEN AS ENUM ('MANO_OBRA', 'REPUESTO', 'OTRO');  -- Tipo de línea de la orden de trabajo
+CREATE TYPE ESTADO_ORDEN_TRABAJO AS ENUM ('BORRADOR', 'ENVIADA', 'ACEPTADA', 'RECHAZADA', 'REEMPLAZADA');  -- Ciclo de cada versión de la orden de trabajo
+CREATE TYPE ESTADO_CONFIRMACION AS ENUM ('PENDIENTE', 'ACEPTADA', 'EXPIRADA', 'ANULADA');  -- Estado de la confirmación de ingreso por el cliente
+
+-- MAE · Personal con acceso: administradores y técnicos
+CREATE TABLE MAE_USUARIOS (
+  USR_ID BIGINT GENERATED ALWAYS AS IDENTITY,
+  USR_NOMBRE_USUARIO VARCHAR(50) NOT NULL CONSTRAINT UQ_USR_NOMBRE_USUARIO UNIQUE CONSTRAINT CHK_USR_NOMBRE_USUARIO CHECK (USR_NOMBRE_USUARIO ~ '^[a-z][a-z0-9]{2,49}$'),
+  USR_NOMBRES VARCHAR(100) NOT NULL,
+  USR_PRIMER_APELLIDO VARCHAR(60) NOT NULL,
+  USR_SEGUNDO_APELLIDO VARCHAR(60),
+  USR_CORREO VARCHAR(255) NOT NULL CONSTRAINT CHK_USR_CORREO CHECK (USR_CORREO ~* '^[^@\s]+@[^@\s]+\.[^@\s]+$'),
+  USR_HASH_CONTRASENA VARCHAR(255) NOT NULL,
+  USR_ROL ROL_USUARIO NOT NULL,
+  USR_FOTO_CLAVE VARCHAR(500),
+  USR_DEBE_CAMBIAR_CONTRASENA BOOLEAN NOT NULL DEFAULT TRUE,
+  USR_FECHA_CAMBIO_CONTRASENA TIMESTAMPTZ,
+  USR_INTENTOS_FALLIDOS SMALLINT NOT NULL DEFAULT 0 CONSTRAINT CHK_USR_INTENTOS_FALLIDOS CHECK (USR_INTENTOS_FALLIDOS >= 0),
+  USR_BLOQUEADO_HASTA TIMESTAMPTZ,
+  USR_ULTIMO_ACCESO TIMESTAMPTZ,
+  USR_ID_CREADOR BIGINT,
+  USR_ESTADO ESTADO_REGISTRO NOT NULL DEFAULT 'ACTIVO',
+  USR_FECHA_CREACION TIMESTAMPTZ NOT NULL DEFAULT now(),
+  USR_FECHA_ACTUALIZACION TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT PK_MAE_USUARIOS PRIMARY KEY (USR_ID)
+);
+CREATE INDEX IDX_USR_ROL_ESTADO ON MAE_USUARIOS (USR_ROL, USR_ESTADO);
+
+-- MAE · Catálogo de tipos de equipo
+CREATE TABLE MAE_TIPOS_DISPOSITIVO (
+  TDI_ID BIGINT GENERATED ALWAYS AS IDENTITY,
+  TDI_NOMBRE VARCHAR(50) NOT NULL CONSTRAINT UQ_TDI_NOMBRE UNIQUE,
+  TDI_ESTADO ESTADO_REGISTRO NOT NULL DEFAULT 'ACTIVO',
+  TDI_FECHA_CREACION TIMESTAMPTZ NOT NULL DEFAULT now(),
+  TDI_FECHA_ACTUALIZACION TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT PK_MAE_TIPOS_DISPOSITIVO PRIMARY KEY (TDI_ID)
+);
+
+-- MAE · Especialidades de cada técnico (una o varias)
+CREATE TABLE MAE_USUARIOS_ESPECIALIDADES (
+  USR_ID BIGINT,
+  TDI_ID BIGINT,
+  UES_ESTADO ESTADO_REGISTRO NOT NULL DEFAULT 'ACTIVO',
+  UES_FECHA_CREACION TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT PK_MAE_USUARIOS_ESPECIALIDADES PRIMARY KEY (USR_ID, TDI_ID)
+);
+CREATE INDEX IDX_UES_TIPO_ESTADO ON MAE_USUARIOS_ESPECIALIDADES (TDI_ID, UES_ESTADO);
+
+-- MAE · Clientes del taller, sin credenciales
+CREATE TABLE MAE_CLIENTES (
+  CLI_ID BIGINT GENERATED ALWAYS AS IDENTITY,
+  CLI_NOMBRE_COMPLETO VARCHAR(100) NOT NULL,
+  CLI_TELEFONO VARCHAR(10) NOT NULL CONSTRAINT CHK_CLI_TELEFONO CHECK (CLI_TELEFONO ~ '^09[0-9]{8}$'),
+  CLI_CORREO VARCHAR(255) NOT NULL CONSTRAINT CHK_CLI_CORREO CHECK (CLI_CORREO ~* '^[^@\s]+@[^@\s]+\.[^@\s]+$'),
+  CLI_IDENTIFICACION VARCHAR(13) CONSTRAINT CHK_CLI_IDENTIFICACION CHECK (CLI_IDENTIFICACION ~ '^[0-9]{10}([0-9]{3})?$'),
+  CLI_FECHA_CONSENTIMIENTO TIMESTAMPTZ NOT NULL,
+  CLI_ESTADO ESTADO_REGISTRO NOT NULL DEFAULT 'ACTIVO',
+  CLI_FECHA_CREACION TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CLI_FECHA_ACTUALIZACION TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT PK_MAE_CLIENTES PRIMARY KEY (CLI_ID)
+);
+CREATE INDEX IDX_CLI_TELEFONO ON MAE_CLIENTES (CLI_TELEFONO);
+
+-- MAE · Catálogo de marcas
+CREATE TABLE MAE_MARCAS (
+  MAR_ID BIGINT GENERATED ALWAYS AS IDENTITY,
+  MAR_NOMBRE VARCHAR(80) NOT NULL,
+  MAR_ESTADO ESTADO_REGISTRO NOT NULL DEFAULT 'ACTIVO',
+  MAR_FECHA_CREACION TIMESTAMPTZ NOT NULL DEFAULT now(),
+  MAR_FECHA_ACTUALIZACION TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT PK_MAE_MARCAS PRIMARY KEY (MAR_ID)
+);
+
+-- MAE · Equipos identificados por tipo, marca y serie
+CREATE TABLE MAE_DISPOSITIVOS (
+  DIS_ID BIGINT GENERATED ALWAYS AS IDENTITY,
+  TDI_ID BIGINT NOT NULL,
+  MAR_ID BIGINT NOT NULL,
+  DIS_MODELO VARCHAR(120),
+  DIS_NUMERO_SERIE VARCHAR(100) CONSTRAINT UQ_DIS_NUMERO_SERIE UNIQUE CONSTRAINT CHK_DIS_NUMERO_SERIE CHECK (length(trim(DIS_NUMERO_SERIE)) > 0),
+  DIS_COLOR VARCHAR(40),
+  DIS_ESTADO ESTADO_REGISTRO NOT NULL DEFAULT 'ACTIVO',
+  DIS_FECHA_CREACION TIMESTAMPTZ NOT NULL DEFAULT now(),
+  DIS_FECHA_ACTUALIZACION TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT PK_MAE_DISPOSITIVOS PRIMARY KEY (DIS_ID)
+);
+
+-- MAE · Parámetros del taller (fila única)
+CREATE TABLE MAE_CONFIGURACION_TALLER (
+  CFG_ID SMALLINT CONSTRAINT CHK_CFG_ID CHECK (CFG_ID = 1),
+  CFG_NOMBRE_NEGOCIO VARCHAR(150) NOT NULL,
+  CFG_TELEFONO_CONTACTO VARCHAR(20) NOT NULL,
+  CFG_TELEFONO_WHATSAPP VARCHAR(20) NOT NULL,
+  CFG_CORREO_CONTACTO VARCHAR(255),
+  CFG_DIRECCION VARCHAR(255),
+  CFG_COSTO_REVISION NUMERIC(12,2) NOT NULL DEFAULT 10.00 CONSTRAINT CHK_CFG_COSTO_REVISION CHECK (CFG_COSTO_REVISION >= 0),
+  CFG_HORAS_EXPIRACION_CIN SMALLINT NOT NULL DEFAULT 24 CONSTRAINT CHK_CFG_HORAS_EXPIRACION_CIN CHECK (CFG_HORAS_EXPIRACION_CIN BETWEEN 1 AND 168),
+  CFG_ESTADO ESTADO_REGISTRO NOT NULL DEFAULT 'ACTIVO',
+  CFG_FECHA_CREACION TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CFG_FECHA_ACTUALIZACION TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT PK_MAE_CONFIGURACION_TALLER PRIMARY KEY (CFG_ID)
+);
+
+-- MAE · Versiones de los términos y condiciones
+CREATE TABLE MAE_TERMINOS_CONDICIONES (
+  TYC_ID BIGINT GENERATED ALWAYS AS IDENTITY,
+  TYC_VERSION VARCHAR(10) NOT NULL CONSTRAINT UQ_TYC_VERSION UNIQUE,
+  TYC_CONTENIDO TEXT NOT NULL,
+  TYC_FECHA_VIGENCIA TIMESTAMPTZ NOT NULL,
+  TYC_ESTADO ESTADO_REGISTRO NOT NULL DEFAULT 'ACTIVO',
+  TYC_FECHA_CREACION TIMESTAMPTZ NOT NULL DEFAULT now(),
+  TYC_FECHA_ACTUALIZACION TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT PK_MAE_TERMINOS_CONDICIONES PRIMARY KEY (TYC_ID)
+);
+
+-- TRA · Orden de servicio: núcleo del modelo
+CREATE TABLE TRA_TICKETS_SERVICIO (
+  TKT_ID BIGINT GENERATED ALWAYS AS IDENTITY,
+  TKT_CODIGO_SEGUIMIENTO VARCHAR(8) NOT NULL CONSTRAINT UQ_TKT_CODIGO_SEGUIMIENTO UNIQUE CONSTRAINT CHK_TKT_CODIGO_SEGUIMIENTO CHECK (TKT_CODIGO_SEGUIMIENTO ~ '^[A-Z0-9]{4,8}$'),
+  CLI_ID BIGINT NOT NULL,
+  DIS_ID BIGINT NOT NULL,
+  USR_ID_TECNICO BIGINT NOT NULL,
+  USR_ID_REGISTRA BIGINT NOT NULL,
+  TKT_SINTOMAS_REPORTADOS TEXT NOT NULL CONSTRAINT CHK_TKT_SINTOMAS_REPORTADOS CHECK (length(trim(TKT_SINTOMAS_REPORTADOS)) > 0),
+  TKT_CONDICION_RECEPCION TEXT,
+  TKT_ACCESORIOS_RECIBIDOS TEXT,
+  TKT_ESTADO_REPARACION ESTADO_REPARACION NOT NULL DEFAULT 'RECIBIDO',
+  TKT_ESTADO ESTADO_REGISTRO NOT NULL DEFAULT 'ACTIVO',
+  TKT_FECHA_CREACION TIMESTAMPTZ NOT NULL DEFAULT now(),
+  TKT_FECHA_ACTUALIZACION TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT PK_TRA_TICKETS_SERVICIO PRIMARY KEY (TKT_ID)
+);
+CREATE INDEX IDX_TKT_TECNICO_ESTADO ON TRA_TICKETS_SERVICIO (USR_ID_TECNICO, TKT_ESTADO_REPARACION);
+CREATE INDEX IDX_TKT_ESTADO_FECHA ON TRA_TICKETS_SERVICIO (TKT_ESTADO_REPARACION, TKT_FECHA_CREACION);
+CREATE INDEX IDX_TKT_CLIENTE ON TRA_TICKETS_SERVICIO (CLI_ID);
+CREATE INDEX IDX_TKT_DISPOSITIVO ON TRA_TICKETS_SERVICIO (DIS_ID);
+CREATE INDEX IDX_TKT_FECHA ON TRA_TICKETS_SERVICIO (TKT_FECHA_CREACION);
+
+-- TRA · Fotos del daño (1 a 3 por ticket)
+CREATE TABLE TRA_IMAGENES_TICKET (
+  IMG_ID BIGINT GENERATED ALWAYS AS IDENTITY,
+  TKT_ID BIGINT NOT NULL,
+  USR_ID BIGINT NOT NULL,
+  IMG_POSICION SMALLINT NOT NULL CONSTRAINT CHK_IMG_POSICION CHECK (IMG_POSICION BETWEEN 1 AND 3),
+  IMG_CLAVE_ALMACENAMIENTO VARCHAR(500) NOT NULL CONSTRAINT UQ_IMG_CLAVE_ALMACENAMIENTO UNIQUE,
+  IMG_TIPO_MIME VARCHAR(50) NOT NULL CONSTRAINT CHK_IMG_TIPO_MIME CHECK (IMG_TIPO_MIME IN ('image/jpeg','image/png','image/webp')),
+  IMG_TAMANO_BYTES INTEGER NOT NULL CONSTRAINT CHK_IMG_TAMANO_BYTES CHECK (IMG_TAMANO_BYTES > 0 AND IMG_TAMANO_BYTES <= 8388608),
+  IMG_ZONA_EQUIPO VARCHAR(100),
+  IMG_ESTADO ESTADO_REGISTRO NOT NULL DEFAULT 'ACTIVO',
+  IMG_FECHA_CREACION TIMESTAMPTZ NOT NULL DEFAULT now(),
+  IMG_FECHA_ACTUALIZACION TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT PK_TRA_IMAGENES_TICKET PRIMARY KEY (IMG_ID),
+  CONSTRAINT UQ_IMG_TICKET_POSICION UNIQUE (TKT_ID, IMG_POSICION)
+);
+
+-- TRA · Diagnóstico definitivo del técnico (1:1 con el ticket)
+CREATE TABLE TRA_DIAGNOSTICOS_FINALES (
+  DFI_ID BIGINT GENERATED ALWAYS AS IDENTITY,
+  TKT_ID BIGINT NOT NULL CONSTRAINT UQ_DFI_TKT_ID UNIQUE,
+  DIA_ID BIGINT,
+  USR_ID BIGINT NOT NULL,
+  DFI_DANIO_FINAL TEXT NOT NULL,
+  DFI_PROCEDIMIENTO_FINAL TEXT NOT NULL,
+  DFI_NOTAS TEXT,
+  DFI_ESTADO ESTADO_REGISTRO NOT NULL DEFAULT 'ACTIVO',
+  DFI_FECHA_CREACION TIMESTAMPTZ NOT NULL DEFAULT now(),
+  DFI_FECHA_ACTUALIZACION TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT PK_TRA_DIAGNOSTICOS_FINALES PRIMARY KEY (DFI_ID)
+);
+
+-- TRA · Aceptación del ingreso y de los términos por el cliente, antes de crear el ticket
+CREATE TABLE TRA_CONFIRMACIONES_INGRESO (
+  CIN_ID BIGINT GENERATED ALWAYS AS IDENTITY,
+  USR_ID BIGINT NOT NULL,
+  TYC_ID BIGINT NOT NULL,
+  TKT_ID BIGINT CONSTRAINT UQ_CIN_TKT_ID UNIQUE,
+  CIN_CORREO_DESTINO VARCHAR(255) NOT NULL CONSTRAINT CHK_CIN_CORREO_DESTINO CHECK (CIN_CORREO_DESTINO ~* '^[^@\s]+@[^@\s]+\.[^@\s]+$'),
+  CIN_DATOS_FORMULARIO JSONB NOT NULL,
+  CIN_HASH_TOKEN VARCHAR(255) NOT NULL CONSTRAINT UQ_CIN_HASH_TOKEN UNIQUE,
+  CIN_ESTADO_CONFIRMACION ESTADO_CONFIRMACION NOT NULL DEFAULT 'PENDIENTE',
+  CIN_FECHA_ENVIO TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CIN_FECHA_EXPIRACION TIMESTAMPTZ NOT NULL,
+  CIN_FECHA_ACEPTACION TIMESTAMPTZ,
+  CIN_IP_ACEPTACION INET,
+  CIN_ESTADO ESTADO_REGISTRO NOT NULL DEFAULT 'ACTIVO',
+  CIN_FECHA_CREACION TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CIN_FECHA_ACTUALIZACION TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT PK_TRA_CONFIRMACIONES_INGRESO PRIMARY KEY (CIN_ID),
+  CONSTRAINT CHK_CIN_ACEPTACION CHECK ((CIN_ESTADO_CONFIRMACION = 'ACEPTADA') = (CIN_FECHA_ACEPTACION IS NOT NULL)),
+  CONSTRAINT CHK_CIN_TICKET CHECK (TKT_ID IS NULL OR CIN_ESTADO_CONFIRMACION = 'ACEPTADA'),
+  CONSTRAINT CHK_CIN_EXPIRACION CHECK (CIN_FECHA_EXPIRACION > CIN_FECHA_ENVIO)
+);
+CREATE INDEX IDX_CIN_USUARIO_ESTADO ON TRA_CONFIRMACIONES_INGRESO (USR_ID, CIN_ESTADO_CONFIRMACION);
+
+-- TRA · Una fila por cada solicitud a GPT-4o
+CREATE TABLE TRA_DIAGNOSTICOS_IA (
+  DIA_ID BIGINT GENERATED ALWAYS AS IDENTITY,
+  TKT_ID BIGINT NOT NULL,
+  USR_ID_SOLICITA BIGINT NOT NULL,
+  DIA_TIPO_ANALISIS TIPO_ANALISIS_IA NOT NULL,
+  DIA_MODELO VARCHAR(60) NOT NULL,
+  DIA_SINTOMAS_ENVIADOS TEXT NOT NULL,
+  DIA_CONDICION_ENVIADA TEXT,
+  DIA_ACCESORIOS_ENVIADOS TEXT,
+  DIA_ESTADO_SOLICITUD ESTADO_SOLICITUD_IA NOT NULL DEFAULT 'PENDIENTE',
+  DIA_DANIO_SUGERIDO TEXT,
+  DIA_PROCEDIMIENTO_SUGERIDO TEXT,
+  DIA_CONFIANZA NUMERIC(4,3) CONSTRAINT CHK_DIA_CONFIANZA CHECK (DIA_CONFIANZA BETWEEN 0 AND 1),
+  DIA_RESPUESTA_JSON JSONB,
+  DIA_MENSAJE_ERROR TEXT,
+  DIA_LATENCIA_MS INTEGER CONSTRAINT CHK_DIA_LATENCIA_MS CHECK (DIA_LATENCIA_MS >= 0),
+  DIA_TOKENS_TOTALES INTEGER CONSTRAINT CHK_DIA_TOKENS_TOTALES CHECK (DIA_TOKENS_TOTALES >= 0),
+  DIA_ESTADO_VALIDACION ESTADO_VALIDACION NOT NULL DEFAULT 'PENDIENTE',
+  USR_ID_VALIDA BIGINT,
+  DIA_FECHA_VALIDACION TIMESTAMPTZ,
+  DIA_ESTADO ESTADO_REGISTRO NOT NULL DEFAULT 'ACTIVO',
+  DIA_FECHA_CREACION TIMESTAMPTZ NOT NULL DEFAULT now(),
+  DIA_FECHA_ACTUALIZACION TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT PK_TRA_DIAGNOSTICOS_IA PRIMARY KEY (DIA_ID),
+  CONSTRAINT UQ_DIA_ID_TICKET UNIQUE (DIA_ID, TKT_ID),
+  CONSTRAINT CHK_DIA_COMPLETADA CHECK (DIA_ESTADO_SOLICITUD <> 'COMPLETADA' OR (DIA_DANIO_SUGERIDO IS NOT NULL AND DIA_PROCEDIMIENTO_SUGERIDO IS NOT NULL AND DIA_RESPUESTA_JSON IS NOT NULL)),
+  CONSTRAINT CHK_DIA_FALLIDA CHECK (DIA_ESTADO_SOLICITUD <> 'FALLIDA' OR DIA_MENSAJE_ERROR IS NOT NULL),
+  CONSTRAINT CHK_DIA_VALIDACION CHECK ((DIA_ESTADO_VALIDACION = 'PENDIENTE') = (USR_ID_VALIDA IS NULL AND DIA_FECHA_VALIDACION IS NULL)),
+  CONSTRAINT CHK_DIA_VALIDA_COMPLETADA CHECK (DIA_ESTADO_VALIDACION = 'PENDIENTE' OR DIA_ESTADO_SOLICITUD = 'COMPLETADA')
+);
+CREATE INDEX IDX_DIA_TICKET_FECHA ON TRA_DIAGNOSTICOS_IA (TKT_ID, DIA_FECHA_CREACION);
+CREATE INDEX IDX_DIA_VALIDACION ON TRA_DIAGNOSTICOS_IA (DIA_ESTADO_VALIDACION);
+
+-- TRA · Puente N:M: fotos usadas por cada análisis
+CREATE TABLE TRA_DIAGNOSTICOS_IA_IMAGENES (
+  DIA_ID BIGINT,
+  IMG_ID BIGINT,
+  DII_ESTADO ESTADO_REGISTRO NOT NULL DEFAULT 'ACTIVO',
+  DII_FECHA_CREACION TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT PK_TRA_DIAGNOSTICOS_IA_IMAGENES PRIMARY KEY (DIA_ID, IMG_ID)
+);
+CREATE INDEX IDX_DII_IMAGEN ON TRA_DIAGNOSTICOS_IA_IMAGENES (IMG_ID);
+
+-- TRA · Enlaces sugeridos por la IA (sin verificar)
+CREATE TABLE TRA_REFERENCIAS_DIAGNOSTICO (
+  REF_ID BIGINT GENERATED ALWAYS AS IDENTITY,
+  DIA_ID BIGINT NOT NULL,
+  REF_TIPO TIPO_REFERENCIA NOT NULL,
+  REF_TITULO VARCHAR(255) NOT NULL,
+  REF_URL TEXT NOT NULL CONSTRAINT CHK_REF_URL CHECK (REF_URL ~* '^https?://'),
+  REF_FUENTE VARCHAR(100),
+  REF_ESTADO ESTADO_REGISTRO NOT NULL DEFAULT 'ACTIVO',
+  REF_FECHA_CREACION TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT PK_TRA_REFERENCIAS_DIAGNOSTICO PRIMARY KEY (REF_ID),
+  CONSTRAINT UQ_REF_DIAGNOSTICO_URL UNIQUE (DIA_ID, REF_URL)
+);
+
+-- TRA · Versiones de la orden de trabajo (sin IVA, sin validez tributaria)
+CREATE TABLE TRA_ORDENES_TRABAJO (
+  ORT_ID BIGINT GENERATED ALWAYS AS IDENTITY,
+  TKT_ID BIGINT NOT NULL,
+  ORT_VERSION SMALLINT NOT NULL DEFAULT 1 CONSTRAINT CHK_ORT_VERSION CHECK (ORT_VERSION >= 1),
+  ORT_NUMERO VARCHAR(20) NOT NULL DEFAULT 'OT-' || lpad(nextval('SEQ_ORT_NUMERO')::text, 6, '0') CONSTRAINT UQ_ORT_NUMERO UNIQUE,
+  USR_ID BIGINT NOT NULL,
+  ORT_NOMBRE_CLIENTE VARCHAR(150) NOT NULL,
+  ORT_IDENTIFICACION_CLIENTE VARCHAR(13) CONSTRAINT CHK_ORT_IDENTIFICACION_CLIENTE CHECK (ORT_IDENTIFICACION_CLIENTE ~ '^[0-9]{10}([0-9]{3})?$'),
+  ORT_ESTADO_ORDEN ESTADO_ORDEN_TRABAJO NOT NULL DEFAULT 'BORRADOR',
+  ORT_FECHA_ENVIO TIMESTAMPTZ,
+  ORT_FECHA_RESPUESTA TIMESTAMPTZ,
+  ORT_NOTAS TEXT,
+  ORT_COSTO_REVISION NUMERIC(12,2) NOT NULL DEFAULT 10.00 CONSTRAINT CHK_ORT_COSTO_REVISION CHECK (ORT_COSTO_REVISION >= 0),
+  ORT_ESTADO ESTADO_REGISTRO NOT NULL DEFAULT 'ACTIVO',
+  ORT_FECHA_CREACION TIMESTAMPTZ NOT NULL DEFAULT now(),
+  ORT_FECHA_ACTUALIZACION TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT PK_TRA_ORDENES_TRABAJO PRIMARY KEY (ORT_ID),
+  CONSTRAINT UQ_ORT_TICKET_VERSION UNIQUE (TKT_ID, ORT_VERSION),
+  CONSTRAINT CHK_ORT_FECHAS CHECK ((ORT_ESTADO_ORDEN = 'BORRADOR' AND ORT_FECHA_ENVIO IS NULL AND ORT_FECHA_RESPUESTA IS NULL) OR (ORT_ESTADO_ORDEN IN ('ENVIADA','REEMPLAZADA') AND ORT_FECHA_ENVIO IS NOT NULL AND ORT_FECHA_RESPUESTA IS NULL) OR (ORT_ESTADO_ORDEN IN ('ACEPTADA','RECHAZADA') AND ORT_FECHA_ENVIO IS NOT NULL AND ORT_FECHA_RESPUESTA IS NOT NULL))
+);
+CREATE INDEX IDX_ORT_ESTADO_ORDEN ON TRA_ORDENES_TRABAJO (ORT_ESTADO_ORDEN);
+
+-- TRA · Líneas de cada versión de la orden de trabajo
+CREATE TABLE TRA_ORDENES_TRABAJO_DETALLE (
+  ODT_ID BIGINT GENERATED ALWAYS AS IDENTITY,
+  ORT_ID BIGINT NOT NULL,
+  ODT_TIPO_ITEM TIPO_ITEM_ORDEN NOT NULL,
+  ODT_DESCRIPCION VARCHAR(255) NOT NULL CONSTRAINT CHK_ODT_DESCRIPCION CHECK (length(trim(ODT_DESCRIPCION)) > 0),
+  ODT_CANTIDAD NUMERIC(10,2) NOT NULL DEFAULT 1 CONSTRAINT CHK_ODT_CANTIDAD CHECK (ODT_CANTIDAD > 0),
+  ODT_PRECIO_UNITARIO NUMERIC(12,2) NOT NULL CONSTRAINT CHK_ODT_PRECIO_UNITARIO CHECK (ODT_PRECIO_UNITARIO >= 0),
+  ODT_ESTADO ESTADO_REGISTRO NOT NULL DEFAULT 'ACTIVO',
+  ODT_FECHA_CREACION TIMESTAMPTZ NOT NULL DEFAULT now(),
+  ODT_FECHA_ACTUALIZACION TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT PK_TRA_ORDENES_TRABAJO_DETALLE PRIMARY KEY (ODT_ID)
+);
+CREATE INDEX IDX_ODT_ORDEN ON TRA_ORDENES_TRABAJO_DETALLE (ORT_ID);
+
+-- TRA · Fecha estimada de cada etapa, visible para el cliente
+CREATE TABLE TRA_FECHAS_ESTIMADAS (
+  FES_ID BIGINT GENERATED ALWAYS AS IDENTITY,
+  TKT_ID BIGINT NOT NULL,
+  FES_ESTADO_REPARACION ESTADO_REPARACION NOT NULL CONSTRAINT CHK_FES_ESTADO_REPARACION CHECK (FES_ESTADO_REPARACION IN ('DIAGNOSTICO','EN_REPARACION','PRUEBAS','LISTO')),
+  FES_FECHA_ESTIMADA TIMESTAMPTZ NOT NULL,
+  USR_ID BIGINT,
+  FES_ESTADO ESTADO_REGISTRO NOT NULL DEFAULT 'ACTIVO',
+  FES_FECHA_CREACION TIMESTAMPTZ NOT NULL DEFAULT now(),
+  FES_FECHA_ACTUALIZACION TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT PK_TRA_FECHAS_ESTIMADAS PRIMARY KEY (FES_ID),
+  CONSTRAINT UQ_FES_TICKET_ESTADO UNIQUE (TKT_ID, FES_ESTADO_REPARACION)
+);
+
+-- TRA · Avisos al cliente por WhatsApp y correo
+CREATE TABLE TRA_NOTIFICACIONES_CLIENTE (
+  NCL_ID BIGINT GENERATED ALWAYS AS IDENTITY,
+  TKT_ID BIGINT,
+  HET_ID BIGINT,
+  ORT_ID BIGINT,
+  CIN_ID BIGINT,
+  NCL_CANAL CANAL_NOTIFICACION NOT NULL,
+  NCL_TIPO TIPO_NOTIFICACION_CLIENTE NOT NULL,
+  NCL_DESTINATARIO VARCHAR(255) NOT NULL,
+  NCL_ESTADO_ENVIO ESTADO_ENVIO NOT NULL DEFAULT 'PENDIENTE',
+  NCL_ID_MENSAJE_PROVEEDOR VARCHAR(120),
+  NCL_INTENTOS SMALLINT NOT NULL DEFAULT 0 CONSTRAINT CHK_NCL_INTENTOS CHECK (NCL_INTENTOS >= 0),
+  NCL_MENSAJE_ERROR TEXT,
+  NCL_FECHA_ENVIO TIMESTAMPTZ,
+  NCL_ESTADO ESTADO_REGISTRO NOT NULL DEFAULT 'ACTIVO',
+  NCL_FECHA_CREACION TIMESTAMPTZ NOT NULL DEFAULT now(),
+  NCL_FECHA_ACTUALIZACION TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT PK_TRA_NOTIFICACIONES_CLIENTE PRIMARY KEY (NCL_ID),
+  CONSTRAINT UQ_NCL_HISTORIAL_CANAL UNIQUE (HET_ID, NCL_CANAL),
+  CONSTRAINT UQ_NCL_ORDEN_CANAL UNIQUE (ORT_ID, NCL_CANAL),
+  CONSTRAINT CHK_NCL_ORIGEN CHECK (TKT_ID IS NOT NULL OR CIN_ID IS NOT NULL),
+  CONSTRAINT CHK_NCL_ENVIADO CHECK (NCL_ESTADO_ENVIO NOT IN ('ENVIADO','ENTREGADO') OR NCL_FECHA_ENVIO IS NOT NULL),
+  CONSTRAINT CHK_NCL_CONFIRMACION CHECK (NCL_TIPO <> 'CONFIRMACION_INGRESO' OR CIN_ID IS NOT NULL),
+  CONSTRAINT CHK_NCL_CAMBIO_ESTADO CHECK (NCL_TIPO <> 'CAMBIO_ESTADO' OR HET_ID IS NOT NULL),
+  CONSTRAINT CHK_NCL_ORDEN CHECK (NCL_TIPO <> 'ORDEN_TRABAJO_ENVIADA' OR ORT_ID IS NOT NULL),
+  CONSTRAINT CHK_NCL_TICKET CHECK (NCL_TIPO = 'CONFIRMACION_INGRESO' OR TKT_ID IS NOT NULL)
+);
+CREATE INDEX IDX_NCL_TICKET_FECHA ON TRA_NOTIFICACIONES_CLIENTE (TKT_ID, NCL_FECHA_CREACION);
+CREATE INDEX IDX_NCL_CONFIRMACION ON TRA_NOTIFICACIONES_CLIENTE (CIN_ID);
+
+-- TRA · Avisos internos para administradores y técnicos
+CREATE TABLE TRA_NOTIFICACIONES_USUARIO (
+  NUS_ID BIGINT GENERATED ALWAYS AS IDENTITY,
+  USR_ID BIGINT NOT NULL,
+  TKT_ID BIGINT NOT NULL,
+  NUS_TIPO TIPO_NOTIFICACION_USUARIO NOT NULL,
+  NUS_FECHA_LECTURA TIMESTAMPTZ,
+  NUS_ESTADO ESTADO_REGISTRO NOT NULL DEFAULT 'ACTIVO',
+  NUS_FECHA_CREACION TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT PK_TRA_NOTIFICACIONES_USUARIO PRIMARY KEY (NUS_ID)
+);
+CREATE INDEX IDX_NUS_DESTINATARIO_FECHA ON TRA_NOTIFICACIONES_USUARIO (USR_ID, NUS_FECHA_CREACION);
+
+-- HIS · Historial de estados (solo inserción)
+CREATE TABLE HIS_ESTADOS_TICKET (
+  HET_ID BIGINT GENERATED ALWAYS AS IDENTITY,
+  TKT_ID BIGINT NOT NULL,
+  HET_ESTADO_REPARACION ESTADO_REPARACION NOT NULL,
+  USR_ID BIGINT,
+  HET_NOTAS TEXT,
+  HET_ESTADO ESTADO_REGISTRO NOT NULL DEFAULT 'ACTIVO',
+  HET_FECHA_CAMBIO TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+  CONSTRAINT PK_HIS_ESTADOS_TICKET PRIMARY KEY (HET_ID),
+  CONSTRAINT UQ_HET_TICKET_FECHA UNIQUE (TKT_ID, HET_FECHA_CAMBIO),
+  CONSTRAINT CHK_HET_USUARIO CHECK (HET_ESTADO_REPARACION = 'CANCELADO' OR USR_ID IS NOT NULL)
+);
+CREATE INDEX IDX_HET_ESTADO_FECHA ON HIS_ESTADOS_TICKET (HET_ESTADO_REPARACION, HET_FECHA_CAMBIO);
+
+-- HIS · Intentos de consulta al portal público
+CREATE TABLE HIS_INTENTOS_ACCESO (
+  HIA_ID BIGINT GENERATED ALWAYS AS IDENTITY,
+  HIA_CODIGO_INGRESADO VARCHAR(20) NOT NULL,
+  HIA_DIRECCION_IP INET NOT NULL,
+  HIA_EXITOSO BOOLEAN NOT NULL,
+  HIA_ESTADO ESTADO_REGISTRO NOT NULL DEFAULT 'ACTIVO',
+  HIA_FECHA_INTENTO TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT PK_HIS_INTENTOS_ACCESO PRIMARY KEY (HIA_ID)
+);
+CREATE INDEX IDX_HIA_IP_FECHA ON HIS_INTENTOS_ACCESO (HIA_DIRECCION_IP, HIA_FECHA_INTENTO);
+CREATE INDEX IDX_HIA_CODIGO_FECHA ON HIS_INTENTOS_ACCESO (HIA_CODIGO_INGRESADO, HIA_FECHA_INTENTO);
+
+-- Llaves foráneas: ON UPDATE CASCADE; ON DELETE RESTRICT salvo componentes de un agregado (CASCADE)
+ALTER TABLE MAE_USUARIOS ADD CONSTRAINT FK_USR_USR_ID_CREADOR FOREIGN KEY (USR_ID_CREADOR) REFERENCES MAE_USUARIOS (USR_ID) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE MAE_USUARIOS_ESPECIALIDADES ADD CONSTRAINT FK_UES_USR_ID FOREIGN KEY (USR_ID) REFERENCES MAE_USUARIOS (USR_ID) ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE MAE_USUARIOS_ESPECIALIDADES ADD CONSTRAINT FK_UES_TDI_ID FOREIGN KEY (TDI_ID) REFERENCES MAE_TIPOS_DISPOSITIVO (TDI_ID) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE MAE_DISPOSITIVOS ADD CONSTRAINT FK_DIS_TDI_ID FOREIGN KEY (TDI_ID) REFERENCES MAE_TIPOS_DISPOSITIVO (TDI_ID) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE MAE_DISPOSITIVOS ADD CONSTRAINT FK_DIS_MAR_ID FOREIGN KEY (MAR_ID) REFERENCES MAE_MARCAS (MAR_ID) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE TRA_TICKETS_SERVICIO ADD CONSTRAINT FK_TKT_CLI_ID FOREIGN KEY (CLI_ID) REFERENCES MAE_CLIENTES (CLI_ID) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE TRA_TICKETS_SERVICIO ADD CONSTRAINT FK_TKT_DIS_ID FOREIGN KEY (DIS_ID) REFERENCES MAE_DISPOSITIVOS (DIS_ID) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE TRA_TICKETS_SERVICIO ADD CONSTRAINT FK_TKT_USR_ID_TECNICO FOREIGN KEY (USR_ID_TECNICO) REFERENCES MAE_USUARIOS (USR_ID) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE TRA_TICKETS_SERVICIO ADD CONSTRAINT FK_TKT_USR_ID_REGISTRA FOREIGN KEY (USR_ID_REGISTRA) REFERENCES MAE_USUARIOS (USR_ID) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE TRA_IMAGENES_TICKET ADD CONSTRAINT FK_IMG_TKT_ID FOREIGN KEY (TKT_ID) REFERENCES TRA_TICKETS_SERVICIO (TKT_ID) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE TRA_IMAGENES_TICKET ADD CONSTRAINT FK_IMG_USR_ID FOREIGN KEY (USR_ID) REFERENCES MAE_USUARIOS (USR_ID) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE TRA_DIAGNOSTICOS_FINALES ADD CONSTRAINT FK_DFI_TKT_ID FOREIGN KEY (TKT_ID) REFERENCES TRA_TICKETS_SERVICIO (TKT_ID) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE TRA_DIAGNOSTICOS_FINALES ADD CONSTRAINT FK_DFI_USR_ID FOREIGN KEY (USR_ID) REFERENCES MAE_USUARIOS (USR_ID) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE TRA_CONFIRMACIONES_INGRESO ADD CONSTRAINT FK_CIN_USR_ID FOREIGN KEY (USR_ID) REFERENCES MAE_USUARIOS (USR_ID) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE TRA_CONFIRMACIONES_INGRESO ADD CONSTRAINT FK_CIN_TYC_ID FOREIGN KEY (TYC_ID) REFERENCES MAE_TERMINOS_CONDICIONES (TYC_ID) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE TRA_CONFIRMACIONES_INGRESO ADD CONSTRAINT FK_CIN_TKT_ID FOREIGN KEY (TKT_ID) REFERENCES TRA_TICKETS_SERVICIO (TKT_ID) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE TRA_DIAGNOSTICOS_IA ADD CONSTRAINT FK_DIA_TKT_ID FOREIGN KEY (TKT_ID) REFERENCES TRA_TICKETS_SERVICIO (TKT_ID) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE TRA_DIAGNOSTICOS_IA ADD CONSTRAINT FK_DIA_USR_ID_SOLICITA FOREIGN KEY (USR_ID_SOLICITA) REFERENCES MAE_USUARIOS (USR_ID) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE TRA_DIAGNOSTICOS_IA ADD CONSTRAINT FK_DIA_USR_ID_VALIDA FOREIGN KEY (USR_ID_VALIDA) REFERENCES MAE_USUARIOS (USR_ID) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE TRA_DIAGNOSTICOS_IA_IMAGENES ADD CONSTRAINT FK_DII_DIA_ID FOREIGN KEY (DIA_ID) REFERENCES TRA_DIAGNOSTICOS_IA (DIA_ID) ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE TRA_DIAGNOSTICOS_IA_IMAGENES ADD CONSTRAINT FK_DII_IMG_ID FOREIGN KEY (IMG_ID) REFERENCES TRA_IMAGENES_TICKET (IMG_ID) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE TRA_REFERENCIAS_DIAGNOSTICO ADD CONSTRAINT FK_REF_DIA_ID FOREIGN KEY (DIA_ID) REFERENCES TRA_DIAGNOSTICOS_IA (DIA_ID) ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE TRA_ORDENES_TRABAJO ADD CONSTRAINT FK_ORT_TKT_ID FOREIGN KEY (TKT_ID) REFERENCES TRA_TICKETS_SERVICIO (TKT_ID) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE TRA_ORDENES_TRABAJO ADD CONSTRAINT FK_ORT_USR_ID FOREIGN KEY (USR_ID) REFERENCES MAE_USUARIOS (USR_ID) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE TRA_ORDENES_TRABAJO_DETALLE ADD CONSTRAINT FK_ODT_ORT_ID FOREIGN KEY (ORT_ID) REFERENCES TRA_ORDENES_TRABAJO (ORT_ID) ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE TRA_FECHAS_ESTIMADAS ADD CONSTRAINT FK_FES_TKT_ID FOREIGN KEY (TKT_ID) REFERENCES TRA_TICKETS_SERVICIO (TKT_ID) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE TRA_FECHAS_ESTIMADAS ADD CONSTRAINT FK_FES_USR_ID FOREIGN KEY (USR_ID) REFERENCES MAE_USUARIOS (USR_ID) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE TRA_NOTIFICACIONES_CLIENTE ADD CONSTRAINT FK_NCL_TKT_ID FOREIGN KEY (TKT_ID) REFERENCES TRA_TICKETS_SERVICIO (TKT_ID) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE TRA_NOTIFICACIONES_CLIENTE ADD CONSTRAINT FK_NCL_HET_ID FOREIGN KEY (HET_ID) REFERENCES HIS_ESTADOS_TICKET (HET_ID) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE TRA_NOTIFICACIONES_CLIENTE ADD CONSTRAINT FK_NCL_ORT_ID FOREIGN KEY (ORT_ID) REFERENCES TRA_ORDENES_TRABAJO (ORT_ID) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE TRA_NOTIFICACIONES_CLIENTE ADD CONSTRAINT FK_NCL_CIN_ID FOREIGN KEY (CIN_ID) REFERENCES TRA_CONFIRMACIONES_INGRESO (CIN_ID) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE TRA_NOTIFICACIONES_USUARIO ADD CONSTRAINT FK_NUS_USR_ID FOREIGN KEY (USR_ID) REFERENCES MAE_USUARIOS (USR_ID) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE TRA_NOTIFICACIONES_USUARIO ADD CONSTRAINT FK_NUS_TKT_ID FOREIGN KEY (TKT_ID) REFERENCES TRA_TICKETS_SERVICIO (TKT_ID) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE HIS_ESTADOS_TICKET ADD CONSTRAINT FK_HET_TKT_ID FOREIGN KEY (TKT_ID) REFERENCES TRA_TICKETS_SERVICIO (TKT_ID) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE HIS_ESTADOS_TICKET ADD CONSTRAINT FK_HET_USR_ID FOREIGN KEY (USR_ID) REFERENCES MAE_USUARIOS (USR_ID) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE TRA_DIAGNOSTICOS_FINALES ADD CONSTRAINT FK_DFI_DIAGNOSTICO_IA FOREIGN KEY (DIA_ID, TKT_ID) REFERENCES TRA_DIAGNOSTICOS_IA (DIA_ID, TKT_ID) ON DELETE RESTRICT ON UPDATE CASCADE;
+```
+
+### 8.3 Índices especiales (`database/02_indices_especiales.sql`)
+
+```sql
+-- Índices de expresión y parciales
+CREATE UNIQUE INDEX UQ_USR_CORREO_LOWER ON MAE_USUARIOS (lower(USR_CORREO));
+CREATE UNIQUE INDEX UQ_MAR_NOMBRE_LOWER ON MAE_MARCAS (lower(MAR_NOMBRE));
+CREATE UNIQUE INDEX UQ_CLI_IDENTIFICACION ON MAE_CLIENTES (CLI_IDENTIFICACION) WHERE CLI_IDENTIFICACION IS NOT NULL;
+CREATE UNIQUE INDEX UQ_ORT_UN_BORRADOR ON TRA_ORDENES_TRABAJO (TKT_ID) WHERE ORT_ESTADO_ORDEN = 'BORRADOR' AND ORT_ESTADO <> 'ELIMINADO';
+CREATE UNIQUE INDEX UQ_ORT_UNA_PENDIENTE ON TRA_ORDENES_TRABAJO (TKT_ID) WHERE ORT_ESTADO_ORDEN = 'ENVIADA';
+CREATE UNIQUE INDEX UQ_NCL_TIPO_CANAL ON TRA_NOTIFICACIONES_CLIENTE (TKT_ID, NCL_TIPO, NCL_CANAL)
+  WHERE NCL_TIPO IN ('ORDEN_SERVICIO', 'AVISO_FINALIZACION');
+CREATE UNIQUE INDEX UQ_TYC_UNA_VIGENTE ON MAE_TERMINOS_CONDICIONES ((TRUE)) WHERE TYC_ESTADO = 'ACTIVO';
+CREATE INDEX IDX_NCL_REINTENTOS ON TRA_NOTIFICACIONES_CLIENTE (NCL_FECHA_CREACION) WHERE NCL_ESTADO_ENVIO IN ('PENDIENTE', 'FALLIDO');
+CREATE INDEX IDX_NUS_SIN_LEER ON TRA_NOTIFICACIONES_USUARIO (USR_ID) WHERE NUS_FECHA_LECTURA IS NULL AND NUS_ESTADO = 'ACTIVO';
+CREATE INDEX IDX_TKT_ACTIVOS ON TRA_TICKETS_SERVICIO (USR_ID_TECNICO, TKT_FECHA_CREACION)
+  WHERE TKT_ESTADO_REPARACION NOT IN ('LISTO', 'CANCELADO') AND TKT_ESTADO = 'ACTIVO';
+CREATE INDEX IDX_CIN_PENDIENTES ON TRA_CONFIRMACIONES_INGRESO (CIN_FECHA_EXPIRACION) WHERE CIN_ESTADO_CONFIRMACION = 'PENDIENTE';
+```
+
+### 8.4 Reglas en la base (`database/03_reglas.sql`)
+
+Errores de los triggers: códigos `DG0xx` dentro del mensaje. El backend los traduce a su mensaje de dominio:
+
+| Código | Significado |
+|:--|:--|
+| DG001 | Especialidad asignada a quien no es técnico |
+| DG002 | Técnico responsable inactivo o sin la especialidad |
+| DG010–DG014 | Transición de estado inválida, falta de autorización o historial modificado |
+| DG020–DG026 | Reglas de la orden de trabajo |
+
+```sql
+-- =====================================================================
+-- Reglas de negocio en la base de datos (última línea de defensa).
+-- La capa de servicios del backend valida lo mismo antes y devuelve
+-- mensajes claros; estos triggers garantizan la integridad aunque se
+-- escriba en la base por otro camino.
+-- =====================================================================
+
+-- 1. Fecha de actualización automática (el nombre de la columna llega como argumento)
+CREATE FUNCTION FN_FECHA_ACTUALIZACION() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  NEW := jsonb_populate_record(NEW, jsonb_build_object(TG_ARGV[0], now()));
+  RETURN NEW;
+END $$;
+
+DO $$
+DECLARE r record;
+BEGIN
+  FOR r IN SELECT c.table_name, c.column_name
+             FROM information_schema.columns c
+            WHERE c.table_schema = current_schema()
+              AND c.column_name LIKE '%\_fecha\_actualizacion'
+  LOOP
+    EXECUTE format('CREATE TRIGGER TRG_%s_FECHA_ACT BEFORE UPDATE ON %I FOR EACH ROW EXECUTE FUNCTION FN_FECHA_ACTUALIZACION(%L)',
+                   r.table_name, r.table_name, r.column_name);
+  END LOOP;
+END $$;
+
+-- 2. Especialidades: solo técnicos
+CREATE FUNCTION FN_UES_SOLO_TECNICOS() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF (SELECT USR_ROL FROM MAE_USUARIOS WHERE USR_ID = NEW.USR_ID) <> 'TECNICO' THEN
+    RAISE EXCEPTION 'DG001: solo un técnico puede tener especialidades' USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER TRG_UES_SOLO_TECNICOS BEFORE INSERT OR UPDATE ON MAE_USUARIOS_ESPECIALIDADES
+  FOR EACH ROW EXECUTE FUNCTION FN_UES_SOLO_TECNICOS();
+
+-- 3. Ticket: el técnico responsable está activo y tiene la especialidad del tipo de equipo
+CREATE FUNCTION FN_TKT_TECNICO_VALIDO() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NOT EXISTS (
+      SELECT 1
+        FROM MAE_USUARIOS U
+        JOIN MAE_USUARIOS_ESPECIALIDADES E ON E.USR_ID = U.USR_ID AND E.UES_ESTADO = 'ACTIVO'
+        JOIN MAE_DISPOSITIVOS D ON D.TDI_ID = E.TDI_ID
+       WHERE U.USR_ID = NEW.USR_ID_TECNICO AND U.USR_ROL = 'TECNICO'
+         AND U.USR_ESTADO = 'ACTIVO' AND D.DIS_ID = NEW.DIS_ID) THEN
+    RAISE EXCEPTION 'DG002: el técnico responsable debe estar activo y tener la especialidad del equipo'
+      USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER TRG_TKT_TECNICO_VALIDO BEFORE INSERT OR UPDATE OF USR_ID_TECNICO, DIS_ID ON TRA_TICKETS_SERVICIO
+  FOR EACH ROW EXECUTE FUNCTION FN_TKT_TECNICO_VALIDO();
+
+-- 4. Historial de estados: transiciones válidas y sincronización del ticket
+CREATE FUNCTION FN_HET_VALIDAR_TRANSICION() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+  v_actual   ESTADO_REPARACION;
+  v_hay      boolean;
+  v_ultima   ESTADO_ORDEN_TRABAJO;
+BEGIN
+  SELECT TKT_ESTADO_REPARACION INTO v_actual FROM TRA_TICKETS_SERVICIO WHERE TKT_ID = NEW.TKT_ID FOR UPDATE;
+  SELECT EXISTS (SELECT 1 FROM HIS_ESTADOS_TICKET WHERE TKT_ID = NEW.TKT_ID) INTO v_hay;
+
+  IF NOT v_hay THEN
+    IF NEW.HET_ESTADO_REPARACION <> 'RECIBIDO' THEN
+      RAISE EXCEPTION 'DG010: el primer estado de un ticket es RECIBIDO' USING ERRCODE = 'check_violation';
+    END IF;
+    RETURN NEW;
+  END IF;
+
+  IF NOT (
+       (v_actual = 'RECIBIDO'      AND NEW.HET_ESTADO_REPARACION = 'DIAGNOSTICO')
+    OR (v_actual = 'DIAGNOSTICO'   AND NEW.HET_ESTADO_REPARACION IN ('EN_REPARACION', 'CANCELADO'))
+    OR (v_actual = 'EN_REPARACION' AND NEW.HET_ESTADO_REPARACION IN ('PRUEBAS', 'CANCELADO'))
+    OR (v_actual = 'PRUEBAS'       AND NEW.HET_ESTADO_REPARACION = 'LISTO')) THEN
+    RAISE EXCEPTION 'DG011: transición no permitida de % a %', v_actual, NEW.HET_ESTADO_REPARACION
+      USING ERRCODE = 'check_violation';
+  END IF;
+
+  SELECT ORT_ESTADO_ORDEN INTO v_ultima
+    FROM TRA_ORDENES_TRABAJO
+   WHERE TKT_ID = NEW.TKT_ID AND ORT_ESTADO <> 'ELIMINADO' AND ORT_ESTADO_ORDEN <> 'BORRADOR'
+   ORDER BY ORT_VERSION DESC LIMIT 1;
+
+  IF NEW.HET_ESTADO_REPARACION IN ('EN_REPARACION', 'PRUEBAS') AND v_ultima IS DISTINCT FROM 'ACEPTADA' THEN
+    RAISE EXCEPTION 'DG012: no se repara sin autorización: la última orden de trabajo enviada debe estar ACEPTADA'
+      USING ERRCODE = 'check_violation';
+  END IF;
+  IF NEW.HET_ESTADO_REPARACION = 'CANCELADO' AND v_ultima IS DISTINCT FROM 'RECHAZADA' THEN
+    RAISE EXCEPTION 'DG013: un ticket se cancela solo cuando el cliente rechaza la orden de trabajo'
+      USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER TRG_HET_VALIDAR_TRANSICION BEFORE INSERT ON HIS_ESTADOS_TICKET
+  FOR EACH ROW EXECUTE FUNCTION FN_HET_VALIDAR_TRANSICION();
+
+CREATE FUNCTION FN_HET_SINCRONIZAR_TICKET() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  UPDATE TRA_TICKETS_SERVICIO SET TKT_ESTADO_REPARACION = NEW.HET_ESTADO_REPARACION WHERE TKT_ID = NEW.TKT_ID;
+  RETURN NULL;
+END $$;
+CREATE TRIGGER TRG_HET_SINCRONIZAR_TICKET AFTER INSERT ON HIS_ESTADOS_TICKET
+  FOR EACH ROW EXECUTE FUNCTION FN_HET_SINCRONIZAR_TICKET();
+
+-- El historial es de solo inserción
+CREATE FUNCTION FN_SOLO_INSERCION() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'DG014: % es una tabla histórica de solo inserción', TG_TABLE_NAME USING ERRCODE = 'check_violation';
+END $$;
+CREATE TRIGGER TRG_HET_SOLO_INSERCION BEFORE UPDATE OR DELETE ON HIS_ESTADOS_TICKET
+  FOR EACH ROW EXECUTE FUNCTION FN_SOLO_INSERCION();
+
+-- 5. Orden de trabajo
+CREATE FUNCTION FN_ORT_REGLAS() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE v_estado_ticket ESTADO_REPARACION;
+BEGIN
+  SELECT TKT_ESTADO_REPARACION INTO v_estado_ticket FROM TRA_TICKETS_SERVICIO WHERE TKT_ID = NEW.TKT_ID;
+
+  IF TG_OP = 'INSERT' THEN
+    IF v_estado_ticket NOT IN ('DIAGNOSTICO', 'EN_REPARACION') THEN
+      RAISE EXCEPTION 'DG020: la orden de trabajo se crea solo en DIAGNOSTICO o EN_REPARACION' USING ERRCODE = 'check_violation';
+    END IF;
+    NEW.ORT_COSTO_REVISION := (SELECT CFG_COSTO_REVISION FROM MAE_CONFIGURACION_TALLER WHERE CFG_ID = 1);
+    RETURN NEW;
+  END IF;
+
+  -- UPDATE: una versión enviada no cambia de contenido
+  IF OLD.ORT_ESTADO_ORDEN <> 'BORRADOR' AND (
+       NEW.ORT_NOMBRE_CLIENTE IS DISTINCT FROM OLD.ORT_NOMBRE_CLIENTE
+    OR NEW.ORT_IDENTIFICACION_CLIENTE IS DISTINCT FROM OLD.ORT_IDENTIFICACION_CLIENTE
+    OR NEW.ORT_COSTO_REVISION IS DISTINCT FROM OLD.ORT_COSTO_REVISION
+    OR NEW.ORT_VERSION IS DISTINCT FROM OLD.ORT_VERSION) THEN
+    RAISE EXCEPTION 'DG021: una versión enviada no se edita; crea una nueva versión' USING ERRCODE = 'check_violation';
+  END IF;
+
+  IF NEW.ORT_ESTADO_ORDEN IS DISTINCT FROM OLD.ORT_ESTADO_ORDEN THEN
+    IF NOT ((OLD.ORT_ESTADO_ORDEN = 'BORRADOR' AND NEW.ORT_ESTADO_ORDEN = 'ENVIADA')
+         OR (OLD.ORT_ESTADO_ORDEN = 'ENVIADA'  AND NEW.ORT_ESTADO_ORDEN IN ('ACEPTADA', 'RECHAZADA', 'REEMPLAZADA'))) THEN
+      RAISE EXCEPTION 'DG022: cambio de estado de la orden no permitido (% a %)', OLD.ORT_ESTADO_ORDEN, NEW.ORT_ESTADO_ORDEN
+        USING ERRCODE = 'check_violation';
+    END IF;
+    IF NEW.ORT_ESTADO_ORDEN = 'ENVIADA' THEN
+      IF v_estado_ticket NOT IN ('DIAGNOSTICO', 'EN_REPARACION') THEN
+        RAISE EXCEPTION 'DG023: la orden se envía solo en DIAGNOSTICO o EN_REPARACION' USING ERRCODE = 'check_violation';
+      END IF;
+      IF NOT EXISTS (SELECT 1 FROM TRA_ORDENES_TRABAJO_DETALLE WHERE ORT_ID = NEW.ORT_ID AND ODT_ESTADO = 'ACTIVO') THEN
+        RAISE EXCEPTION 'DG024: la orden necesita al menos una línea' USING ERRCODE = 'check_violation';
+      END IF;
+      IF NOT EXISTS (SELECT 1 FROM TRA_DIAGNOSTICOS_FINALES WHERE TKT_ID = NEW.TKT_ID AND DFI_ESTADO = 'ACTIVO') THEN
+        RAISE EXCEPTION 'DG025: registra el diagnóstico final antes de enviar la orden' USING ERRCODE = 'check_violation';
+      END IF;
+      -- La versión anterior pendiente queda reemplazada
+      UPDATE TRA_ORDENES_TRABAJO SET ORT_ESTADO_ORDEN = 'REEMPLAZADA'
+       WHERE TKT_ID = NEW.TKT_ID AND ORT_ID <> NEW.ORT_ID AND ORT_ESTADO_ORDEN = 'ENVIADA';
+      NEW.ORT_COSTO_REVISION := (SELECT CFG_COSTO_REVISION FROM MAE_CONFIGURACION_TALLER WHERE CFG_ID = 1);
+    END IF;
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER TRG_ORT_REGLAS BEFORE INSERT OR UPDATE ON TRA_ORDENES_TRABAJO
+  FOR EACH ROW EXECUTE FUNCTION FN_ORT_REGLAS();
+
+CREATE FUNCTION FN_ODT_SOLO_BORRADOR() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE v_estado ESTADO_ORDEN_TRABAJO;
+BEGIN
+  SELECT ORT_ESTADO_ORDEN INTO v_estado FROM TRA_ORDENES_TRABAJO WHERE ORT_ID = COALESCE(NEW.ORT_ID, OLD.ORT_ID);
+  IF v_estado <> 'BORRADOR' THEN
+    RAISE EXCEPTION 'DG026: las líneas solo se editan en una orden BORRADOR' USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN COALESCE(NEW, OLD);
+END $$;
+CREATE TRIGGER TRG_ODT_SOLO_BORRADOR BEFORE INSERT OR UPDATE OR DELETE ON TRA_ORDENES_TRABAJO_DETALLE
+  FOR EACH ROW EXECUTE FUNCTION FN_ODT_SOLO_BORRADOR();
+```
+
+### 8.5 Vistas (`database/04_vistas.sql`)
+
+```sql
+-- Versión vigente (la mayor no anulada) de la orden de trabajo de cada ticket
+CREATE VIEW VW_ORDENES_TRABAJO_VIGENTES AS
+SELECT DISTINCT ON (TKT_ID) *
+  FROM TRA_ORDENES_TRABAJO
+ WHERE ORT_ESTADO <> 'ELIMINADO'
+ ORDER BY TKT_ID, ORT_VERSION DESC;
+
+-- Total de cada versión (sin IVA): cada línea se redondea a centavos antes de sumar
+CREATE VIEW VW_TOTALES_ORDEN_TRABAJO AS
+SELECT O.ORT_ID,
+       COALESCE(SUM(ROUND(D.ODT_CANTIDAD * D.ODT_PRECIO_UNITARIO, 2)), 0)::NUMERIC(12,2) AS TOTAL
+  FROM TRA_ORDENES_TRABAJO O
+  LEFT JOIN TRA_ORDENES_TRABAJO_DETALLE D ON D.ORT_ID = O.ORT_ID AND D.ODT_ESTADO = 'ACTIVO'
+ GROUP BY O.ORT_ID;
+
+-- Especialidades de cada técnico en una lista
+CREATE VIEW VW_TECNICOS AS
+SELECT U.USR_ID, U.USR_NOMBRE_USUARIO, U.USR_NOMBRES, U.USR_PRIMER_APELLIDO, U.USR_SEGUNDO_APELLIDO,
+       U.USR_CORREO, U.USR_FOTO_CLAVE, U.USR_ESTADO,
+       COALESCE(array_agg(T.TDI_NOMBRE ORDER BY T.TDI_NOMBRE) FILTER (WHERE T.TDI_ID IS NOT NULL), '{}') AS ESPECIALIDADES,
+       (SELECT COUNT(*) FROM TRA_TICKETS_SERVICIO K
+         WHERE K.USR_ID_TECNICO = U.USR_ID AND K.TKT_ESTADO = 'ACTIVO'
+           AND K.TKT_ESTADO_REPARACION NOT IN ('LISTO', 'CANCELADO')) AS TICKETS_ACTIVOS
+  FROM MAE_USUARIOS U
+  LEFT JOIN MAE_USUARIOS_ESPECIALIDADES E ON E.USR_ID = U.USR_ID AND E.UES_ESTADO = 'ACTIVO'
+  LEFT JOIN MAE_TIPOS_DISPOSITIVO T ON T.TDI_ID = E.TDI_ID
+ WHERE U.USR_ROL = 'TECNICO' AND U.USR_ESTADO <> 'ELIMINADO'
+ GROUP BY U.USR_ID;
+
+-- Detalle completo del ticket (pestaña Resumen y detalle del administrador)
+CREATE VIEW VW_RESUMEN_TICKET AS
+SELECT T.TKT_ID, T.TKT_CODIGO_SEGUIMIENTO, T.TKT_ESTADO_REPARACION, T.TKT_FECHA_CREACION AS FECHA_INGRESO,
+       C.CLI_ID, C.CLI_NOMBRE_COMPLETO, C.CLI_TELEFONO, C.CLI_CORREO, C.CLI_IDENTIFICACION,
+       D.DIS_ID, TD.TDI_NOMBRE, M.MAR_NOMBRE, D.DIS_MODELO, D.DIS_COLOR, D.DIS_NUMERO_SERIE,
+       T.TKT_SINTOMAS_REPORTADOS, T.TKT_CONDICION_RECEPCION, T.TKT_ACCESORIOS_RECIBIDOS,
+       T.USR_ID_TECNICO, U.USR_NOMBRES || ' ' || U.USR_PRIMER_APELLIDO AS TECNICO,
+       F.DFI_DANIO_FINAL, F.DFI_PROCEDIMIENTO_FINAL,
+       OV.ORT_ID, OV.ORT_NUMERO, OV.ORT_VERSION, OV.ORT_ESTADO_ORDEN, OV.ORT_COSTO_REVISION, TOT.TOTAL AS ORT_TOTAL
+  FROM TRA_TICKETS_SERVICIO T
+  JOIN MAE_CLIENTES C ON C.CLI_ID = T.CLI_ID
+  JOIN MAE_DISPOSITIVOS D ON D.DIS_ID = T.DIS_ID
+  JOIN MAE_TIPOS_DISPOSITIVO TD ON TD.TDI_ID = D.TDI_ID
+  JOIN MAE_MARCAS M ON M.MAR_ID = D.MAR_ID
+  JOIN MAE_USUARIOS U ON U.USR_ID = T.USR_ID_TECNICO
+  LEFT JOIN TRA_DIAGNOSTICOS_FINALES F ON F.TKT_ID = T.TKT_ID AND F.DFI_ESTADO = 'ACTIVO'
+  LEFT JOIN VW_ORDENES_TRABAJO_VIGENTES OV ON OV.TKT_ID = T.TKT_ID
+  LEFT JOIN VW_TOTALES_ORDEN_TRABAJO TOT ON TOT.ORT_ID = OV.ORT_ID
+ WHERE T.TKT_ESTADO <> 'ELIMINADO';
+
+-- Línea de tiempo pública: fecha real de cada etapa alcanzada y fecha estimada de cada etapa
+CREATE VIEW VW_LINEA_TIEMPO_CLIENTE AS
+SELECT T.TKT_ID, E.ETAPA, E.ORDEN,
+       (SELECT MAX(H.HET_FECHA_CAMBIO) FROM HIS_ESTADOS_TICKET H
+         WHERE H.TKT_ID = T.TKT_ID AND H.HET_ESTADO_REPARACION = E.ETAPA) AS FECHA_REAL,
+       (SELECT F.FES_FECHA_ESTIMADA FROM TRA_FECHAS_ESTIMADAS F
+         WHERE F.TKT_ID = T.TKT_ID AND F.FES_ESTADO_REPARACION = E.ETAPA AND F.FES_ESTADO = 'ACTIVO') AS FECHA_ESTIMADA
+  FROM TRA_TICKETS_SERVICIO T
+ CROSS JOIN (VALUES ('RECIBIDO'::ESTADO_REPARACION, 1), ('DIAGNOSTICO', 2), ('EN_REPARACION', 3),
+                    ('PRUEBAS', 4), ('LISTO', 5), ('CANCELADO', 6)) AS E (ETAPA, ORDEN);
+
+-- Indicadores del panel del administrador
+CREATE VIEW VW_KPI_TICKETS AS
+SELECT COUNT(*) FILTER (WHERE TKT_ESTADO_REPARACION NOT IN ('LISTO', 'CANCELADO')) AS ACTIVOS,
+       COUNT(*) FILTER (WHERE TKT_ESTADO_REPARACION = 'LISTO'
+                          AND TKT_FECHA_ACTUALIZACION >= date_trunc('month', now())) AS FINALIZADOS_MES,
+       COUNT(*) FILTER (WHERE TKT_ESTADO_REPARACION = 'CANCELADO'
+                          AND TKT_FECHA_ACTUALIZACION >= date_trunc('month', now())) AS CANCELADOS_MES
+  FROM TRA_TICKETS_SERVICIO WHERE TKT_ESTADO = 'ACTIVO';
+
+CREATE VIEW VW_TIEMPO_PROMEDIO_ESTADO AS
+SELECT HET_ESTADO_REPARACION AS ESTADO, AVG(SIGUIENTE - HET_FECHA_CAMBIO) AS PROMEDIO
+  FROM (SELECT H.HET_ESTADO_REPARACION, H.HET_FECHA_CAMBIO,
+               LEAD(H.HET_FECHA_CAMBIO) OVER (PARTITION BY H.TKT_ID ORDER BY H.HET_FECHA_CAMBIO) AS SIGUIENTE
+          FROM HIS_ESTADOS_TICKET H
+         WHERE H.HET_FECHA_CAMBIO >= now() - interval '28 days') X
+ WHERE SIGUIENTE IS NOT NULL
+ GROUP BY HET_ESTADO_REPARACION;
+```
+
+### 8.6 Datos iniciales (`database/05_semilla.sql`)
+
+```sql
+-- Datos iniciales obligatorios (el administrador inicial se crea con el comando del backend,
+-- porque la contraseña se guarda como hash argon2id)
+INSERT INTO MAE_CONFIGURACION_TALLER
+  (CFG_ID, CFG_NOMBRE_NEGOCIO, CFG_TELEFONO_CONTACTO, CFG_TELEFONO_WHATSAPP, CFG_CORREO_CONTACTO, CFG_DIRECCION,
+   CFG_COSTO_REVISION, CFG_HORAS_EXPIRACION_CIN)
+VALUES (1, 'Servitec', '0987654321', '593987654321', 'contacto@servitec.ec',
+        'Av. República 412 y Naciones Unidas', 10.00, 24);
+
+INSERT INTO MAE_TIPOS_DISPOSITIVO (TDI_NOMBRE) VALUES ('Laptop'), ('Impresora'), ('CPU'), ('Monitor');
+INSERT INTO MAE_MARCAS (MAR_NOMBRE) VALUES ('Apple'), ('Dell'), ('Epson'), ('HP'), ('Lenovo'), ('Samsung'),
+  ('Asus'), ('Acer'), ('Canon'), ('Brother'), ('LG');
+
+INSERT INTO MAE_TERMINOS_CONDICIONES (TYC_VERSION, TYC_FECHA_VIGENCIA, TYC_CONTENIDO) VALUES ('1.0', now(),
+'TÉRMINOS Y CONDICIONES
+
+a) El costo por revisión y diagnóstico del equipo es de $10,00, valor que deberá cancelarse si el cliente rechaza el presupuesto de reparación enviado a su correo electrónico.
+b) No se realizará ninguna reparación sin la autorización previa del cliente.
+c) Si se detectan daños adicionales que generen costos extra, se informará al cliente y se solicitará su autorización antes de continuar.
+d) El cliente es responsable de respaldar su información y archivos importantes antes de entregar el equipo.
+e) El cliente deberá informar sobre fallas, daños físicos, golpes, humedad o reparaciones anteriores que conozca.
+f) Los tiempos de reparación pueden variar según la complejidad del daño y la disponibilidad de repuestos.
+g) El cliente será notificado cuando el equipo esté listo para su retiro y deberá cancelar los valores pendientes acordados.
+h) Las condiciones de garantía del servicio se comunicarán al cliente según el trabajo realizado y la normativa vigente.
+i) Al aceptar estas condiciones, el cliente declara haberlas leído y comprendido.');
+```
+
+### 8.7 Datos de demostración (`python -m app.cli cargar-demo`)
+
+Crea, solo si `APP_ENV=development`:
+- 1 administrador (`admin` / `Admin2026!`, sin cambio obligatorio).
+- 4 técnicos con especialidades variadas (uno con contraseña provisional `Temporal2026`).
+- 8 clientes y 10 tickets repartidos en todos los estados.
+- Diagnósticos IA de ejemplo, 2 órdenes con dos versiones (una reemplazada) e historial coherente.
+
+Se crean **a través de los servicios**, no con SQL directo, para que respeten las reglas. Muestra las credenciales en consola al terminar.
+
+---
+
+## 9. Reglas de negocio
+
+| ID | Regla |
+|:--|:--|
+| RN-01 | Usuario: inicial del primer nombre + primer apellido + inicial del segundo apellido, en minúsculas, sin tildes ni ñ (ñ→n) ni espacios; si existe, se agrega 2, 3… |
+| RN-02 | Contraseña provisional: 12 caracteres aleatorios (sin caracteres ambiguos), generada en el servidor y mostrada una sola vez. |
+| RN-03 | Login: 5 fallos seguidos bloquean 15 min (`USR_BLOQUEADO_HASTA`); un acceso correcto reinicia el contador. |
+| RN-04 | Solo usuarios `ACTIVO` inician sesión. Un técnico con tickets no finalizados no se inactiva ni elimina. |
+| RN-05 | Un técnico tiene al menos una especialidad activa; un administrador ninguna. |
+| RN-06 | El responsable de un ticket es un técnico activo con la especialidad del tipo de equipo (trigger DG002). |
+| RN-07 | Código de seguimiento: 6 caracteres del alfabeto `ABCDEFGHJKLMNPQRSTUVWXYZ23456789` (sin 0, O, 1, I), único; se reintenta si choca. |
+| RN-08 | El ticket solo se crea desde una confirmación `ACEPTADA` y vigente; el enlace es de un solo uso y vence a las `CFG_HORAS_EXPIRACION_CIN` horas. Un trabajador marca `EXPIRADA` las vencidas cada 5 min. |
+| RN-09 | Cliente existente: se reutiliza por cédula o RUC; si no hay, por teléfono + correo. Los datos nuevos del formulario actualizan los del cliente. |
+| RN-10 | Equipo existente: se reutiliza por número de serie (único). Sin serial, se crea uno nuevo. |
+| RN-11 | Fotos: de 1 a 3 por ticket, en las zonas Vista general, Zona afectada y Número de serie (posiciones 1, 2 y 3); JPG, PNG o WEBP; máximo 8 MB; se comprimen a un lado máximo de 1920 px. |
+| RN-12 | Estados: un paso por vez. `RECIBIDO`→`DIAGNOSTICO`→`EN_REPARACION`→`PRUEBAS`→`LISTO`. `CANCELADO` solo desde Diagnóstico o En reparación y solo por rechazo del cliente. Listo y Cancelado son finales. |
+| RN-13 | **No se repara sin autorización:** pasar a En reparación o a Pruebas exige que la última orden enviada esté `ACEPTADA` (DG012). |
+| RN-14 | La orden de trabajo se crea y envía solo en Diagnóstico o En reparación, con diagnóstico final registrado y al menos una línea. |
+| RN-15 | Una versión enviada es inmutable. Corregir = nueva versión con las líneas copiadas. Al enviarla, la pendiente anterior pasa a `REEMPLAZADA`. Solo hay un borrador y una pendiente por ticket. |
+| RN-16 | Total de la orden = suma de (cantidad × precio), cada línea redondeada a centavos. **No hay IVA.** |
+| RN-17 | `ORT_COSTO_REVISION` copia `CFG_COSTO_REVISION` al crear y al enviar; el cliente ve siempre el valor de su versión. |
+| RN-18 | Rechazo del cliente: la versión pasa a `RECHAZADA` y el ticket a `CANCELADO` en la misma transacción. Se informa el cobro del costo de revisión (el pago se hace en el local, fuera del sistema). |
+| RN-19 | Análisis IA: solo en Recibido o Diagnóstico. "Imágenes" exige de 1 a 3 fotos del mismo ticket; "Recepción" no admite fotos. Sin límite de solicitudes; cada una queda registrada. |
+| RN-20 | La confianza de la IA se muestra por rangos: Alta (≥ 0,75), Media (0,45–0,74), Baja (< 0,45), con el aviso "Es una orientación del modelo; no es una probabilidad real ni reemplaza tu criterio técnico". |
+| RN-21 | Las referencias de la IA se muestran como "Sugeridas por la IA, sin verificar", con enlace que abre en otra pestaña. |
+| RN-22 | Fechas estimadas al crear el ticket, en días hábiles (lunes a viernes) desde la recepción: Diagnóstico +1, En reparación +2, Pruebas +3, Listo +4, a las 17:00. Son configurables en `core/config.py` y el técnico las edita. Deben ser crecientes. |
+| RN-23 | Consulta pública: código + 4 últimos dígitos de `CLI_TELEFONO`. 5 fallos en 15 min, por IP o por código, bloquean 15 min. Todo intento se registra. |
+| RN-24 | Avisos al cliente: confirmación de ingreso (correo), ingreso registrado (WhatsApp y correo), cada cambio de estado (WhatsApp), orden enviada (WhatsApp y correo), equipo listo (WhatsApp y correo). Hasta 3 reintentos automáticos. |
+| RN-25 | Avisos internos: administradores activos con ticket creado, finalizado y cancelado; técnico responsable con ticket asignado (si lo asignó otro), orden aceptada y orden rechazada. |
+| RN-26 | El administrador solo consulta los tickets; su única acción sobre ellos es reasignar el técnico. |
+
+---
+
+## 10. Pantallas, botones y navegación
+
+**Convención:** cada botón se describe como **"Texto del botón"** → acción → destino o resultado.
+
+### 10.1 Mapa de rutas
+
+| Ruta | Pantalla | Acceso |
+|:--|:--|:--|
+| `/login` | Inicio de sesión | Público |
+| `/cambiar-contrasena` | Cambio de contraseña provisional | Personal con cambio pendiente |
+| `/admin` | Dashboard del administrador | Administrador |
+| `/admin/tickets` | Tickets | Administrador |
+| `/admin/tickets/:codigo` | Detalle del ticket (solo lectura + reasignar) | Administrador |
+| `/admin/tecnicos` | Técnicos | Administrador |
+| `/admin/perfil` | Perfil | Administrador |
+| `/tecnico` | Dashboard del técnico | Técnico |
+| `/tecnico/tickets` | Mis tickets (lista y Kanban) | Técnico |
+| `/tecnico/tickets/:codigo/:pestana?` | Detalle del ticket con pestañas | Técnico responsable |
+| `/tecnico/nuevo-ingreso` | Nuevo ingreso | Técnico |
+| `/tecnico/ingreso-creado/:codigo` | Ticket creado | Técnico |
+| `/tecnico/perfil` | Perfil | Técnico |
+| `/seguimiento` (`?codigo=`) | Consulta del cliente | Público |
+| `/seguimiento/estado` | Resultado de la consulta | Sesión pública |
+| `/confirmar-ingreso/:token` | Aceptación del ingreso (desde el correo) | Público con token |
+| `/terminos` | Términos y condiciones vigentes | Público |
+| `*` | Página no encontrada | Público |
+
+La raíz `/` redirige según la sesión: administrador → `/admin`; técnico → `/tecnico`; sin sesión → `/login`. Una ruta de otro rol muestra "No tienes acceso a esta sección" con "Ir a mi inicio".
+
+### 10.2 Elementos comunes del personal
+
+**Barra lateral** (fija en escritorio y deslizable en móvil con el botón de menú):
+- Logo del negocio.
+- Tarjeta del usuario o sucursal.
+- Navegación del rol: el ítem activo con barra lateral de acento y un contador en Tickets (los activos).
+- Al pie, avatar y nombre.
+
+**Barra superior:**
+- Título de la página actual (siempre el de la vista abierta, incluso en un detalle: "Ticket K7M2Q9") y el subtítulo del rol.
+- **"Notificaciones"** (campana con contador) → despliega el panel con sus avisos:
+  - cada aviso → marca leído y abre el ticket;
+  - **"Marcar todo como leído"** → marca todos.
+- **"Cambiar tema"** → alterna claro y oscuro (se guarda en `localStorage`).
+- **"Cerrar sesión"** → cierra la sesión del servidor → `/login`.
+
+**Encabezado de página:** migas ("Panel de control / Tickets"), título, descripción y acción principal a la derecha.
+
+### 10.3 Acceso
+
+**Inicio de sesión (`/login`):**
+- **Diseño:** panel izquierdo de marca (color del rol administrador, logo, lema "Cada reparación, bajo control." y texto de apoyo) y formulario a la derecha. En móvil, solo el formulario con el logo arriba.
+- **Campos:** Usuario (ícono de persona) y Contraseña (ícono de candado y botón **"Mostrar contraseña"**, que alterna la visibilidad).
+- **"Ingresar"** → `POST /auth/login`.
+  - Éxito: si debe cambiar la contraseña → `/cambiar-contrasena`; si no → inicio del rol.
+  - Error: alerta bajo el formulario.
+  - Bloqueo: alerta con cuenta regresiva `mm:ss` y botón desactivado.
+- **"Consultar una reparación como cliente"** → `/seguimiento`.
+- Se **eliminan** del diseño de Figma el cuadro de credenciales demo y "Probar acceso provisional". En modo desarrollo se puede mostrar un aviso discreto que remite al README.
+
+**Cambio de contraseña (`/cambiar-contrasena`):**
+- Tarjeta centrada con candado, el título "Crea una nueva contraseña" y la explicación.
+- Campos: Nueva contraseña, con indicador de requisitos que se marcan en vivo (8 caracteres, una letra, un número), y Confirmar contraseña.
+- **"Guardar y continuar"** → `POST /auth/cambiar-contrasena` → inicio del rol.
+- **"Cerrar sesión"** (enlace) → `/login`.
+
+### 10.4 Rol administrador (color institucional azul marino)
+
+**Dashboard (`/admin`):**
+1. Encabezado "Dashboard" con la descripción "Resumen operativo del taller al <fecha de hoy>".
+2. Tres indicadores: **Tickets activos** (con variación semanal), **Finalizados del mes** (con variación frente al mes anterior) y **Cancelados del mes** (con porcentaje del total).
+3. **Tickets por estado:** barras horizontales con el color de cada estado y su número.
+   - **"Ver tickets"** → `/admin/tickets`.
+   - Cada barra es pulsable → `/admin/tickets?estado=<estado>`.
+4. **Carga por técnico** (sin barra de progreso ni botón "Ver equipo"): una fila por cada técnico activo, con foto circular de 40 px (o iniciales si no hay foto), nombre completo, especialidades en texto pequeño y, a la derecha, "N tickets activos" y un chevron. Lista con desplazamiento si pasa de 6.
+   - **Clic en la fila** → abre el diálogo **"Tickets de <nombre>"** con su lista: código, equipo, cliente y estado.
+   - Clic en un ticket de la lista → cierra el diálogo → `/admin/tickets/:codigo`.
+   - Vacío: "No tiene tickets activos".
+5. **Tiempo promedio por estado** (28 días): Diagnóstico, En reparación y Pruebas, con barra relativa y valor ("8 h", "1,8 días").
+6. **Últimos tickets:** exactamente los 3 últimos por fecha de ingreso, con código, equipo, cliente, estado y fecha.
+   - Clic → `/admin/tickets/:codigo`.
+
+**Tickets (`/admin/tickets`):**
+- **Filtros:**
+  - buscador (código, cliente, equipo o serial; con 300 ms de espera);
+  - Estado (Todos y cada estado);
+  - Técnico (Todos y técnicos);
+  - rango de fechas con selector de calendario (desde, hasta);
+  - **"Limpiar filtros"**.
+- Los filtros se reflejan en la URL.
+- **Tabla:** Código, Cliente, Equipo, Técnico (avatar e iniciales), Estado (insignia), Fecha de ingreso y chevron. Orden por fecha descendente; paginación de 20 en 20, con "Mostrando 1–20 de 57".
+  - Clic en la fila → detalle.
+- **En móvil:** tarjetas en lugar de tabla.
+
+**Detalle del ticket (`/admin/tickets/:codigo`):**
+- **"Volver a tickets"** → regresa a la lista conservando los filtros.
+- **Encabezado:** "Ticket K7M2Q9", equipo y fecha de ingreso, insignia de estado y, si el ticket está activo, **"Reasignar técnico"**.
+  - Abre un diálogo con un selector de técnicos activos con la especialidad del equipo y su carga actual.
+  - **"Confirmar reasignación"** → `PATCH` → aviso `TICKET_ASIGNADO` al nuevo técnico.
+- **Stepper** de estados con fechas reales y estimadas.
+- **Pestañas** (las mismas del técnico, en solo lectura):
+  - **Resumen:** cliente (nombre, teléfono, correo, cédula o RUC), equipo (tipo, marca, modelo, color, serial), reparación (código, estado, técnico, fecha de ingreso, síntomas, estado físico, accesorios), fechas estimadas y datos de la confirmación (fecha de aceptación y versión de términos).
+  - **Fotos:** las 3 fotos, que se amplían al hacer clic.
+  - **Diagnóstico IA:** historial de análisis con su resultado y validación.
+  - **Diagnóstico final.**
+  - **Orden de trabajo:** todas las versiones con estado, total y líneas.
+  - **Notificaciones:** registro de envíos.
+  - **Historial:** línea de tiempo de eventos, otros ingresos del mismo equipo y otros equipos del cliente.
+
+**Técnicos (`/admin/tecnicos`):**
+- **Encabezado** con **"Nuevo técnico"** → abre el diálogo de creación.
+- **Tabla "Equipo técnico"**, con el subtítulo "N activos de M integrantes":
+  - Nombre (con foto o iniciales);
+  - Usuario (monoespaciada);
+  - Correo;
+  - Especialidades (etiquetas);
+  - Tickets activos;
+  - Estado: interruptor Activo/Inactivo, con confirmación. Si tiene tickets activos, el cambio se bloquea con el mensaje "Reasigna o finaliza sus N tickets activos antes de desactivarlo" y el botón **"Ver sus tickets"**;
+  - Acciones: **"Editar"** abre el diálogo con los datos (sin usuario), y **"Eliminar"** (ícono de papelera rojo).
+- **Diálogo "Nuevo técnico":**
+  - Campos: Nombres, Primer apellido, Segundo apellido, Correo, Foto (opcional, con vista previa) y Especialidades (casillas Laptop, Impresora, CPU, Monitor; una o varias; obligatorio al menos una).
+  - Usuario generado en vivo (solo lectura), con la ayuda "Inicial del nombre + primer apellido + inicial del segundo apellido".
+  - **"Cancelar"** → cierra.
+  - **"Crear técnico"** → `POST`. Muestra la vista "Técnico creado": usuario, contraseña provisional, **"Copiar credenciales"** (copia `usuario / contraseña` y muestra "Copiado"), el aviso "Esta contraseña se mostrará una sola vez. Al ingresar por primera vez deberá cambiarla" y **"Finalizar"** → cierra y refresca la tabla.
+- **Diálogo "Eliminar técnico":**
+  - Con tickets activos: explica que no se puede, con **"Ver sus tickets"** y **"Entendido"**.
+  - Sin tickets activos: "¿Eliminar el acceso de <nombre>? Su historial se conserva", con **"Cancelar"** y **"Eliminar acceso"** (rojo) → `ELIMINADO`.
+
+**Perfil (`/admin/perfil`):**
+- **Tarjeta:** foto o iniciales, nombre, rol, "Cuenta activa" y **"Cerrar sesión"**.
+- **Información personal:**
+  - **"Editar"** habilita los campos: Nombres, Primer apellido, Segundo apellido, Correo y Foto.
+  - **"Guardar cambios"** → alerta de éxito.
+  - **"Cancelar"** → restaura los valores.
+- **Contraseña:** Contraseña actual, Nueva y Confirmar, con **"Actualizar contraseña"**. Al terminar, cierra las demás sesiones y muestra un aviso de éxito.
+
+### 10.5 Rol técnico (color verde azulado)
+
+**Dashboard (`/tecnico`):**
+1. Encabezado "Buen día, <nombre>. Estos son tus servicios de hoy." El saludo cambia según la hora: Buen día, Buenas tardes, Buenas noches.
+2. **"Nuevo ingreso"** (acción principal) → `/tecnico/nuevo-ingreso`.
+3. **Búsqueda rápida** por código o número de serie, a partir de 3 caracteres:
+   - lista de resultados con código, equipo y estado;
+   - clic → detalle;
+   - con Enter y un resultado exacto, abre ese ticket.
+4. **Contadores por estado** (Recibido, Diagnóstico, En reparación, Pruebas, Listo), cada uno con su punto de color.
+   - Clic → `/tecnico/tickets?estado=<estado>`.
+5. **"Mis tickets activos":** tabla en escritorio y tarjetas en móvil, con Código, Cliente, Equipo, Serial, Estado y Fecha.
+   - **"Ver todos"** → `/tecnico/tickets`.
+   - Clic en la fila → detalle.
+6. **Confirmaciones pendientes:** solo si hay. Muestra "Esperando confirmación del cliente" con el correo y el tiempo restante.
+   - Clic → vuelve al formulario guardado de ese ingreso.
+
+**Mis tickets (`/tecnico/tickets`):**
+- **Selector "Lista / Kanban"** (se recuerda en `localStorage`).
+- **Filtros:** buscador (código, cliente, equipo o serial), Estado y Orden ("Más recientes" o "Más antiguos"), todos funcionales.
+- **Lista:** tabla y tarjetas en móvil.
+- **Kanban:** columnas Recibido, Diagnóstico, En reparación, Pruebas y Listo, cada una con su contador.
+  - Cada tarjeta muestra código, equipo, cliente, serial y fecha.
+  - Clic → detalle.
+  - No hay arrastrar y soltar: el avance se hace con "Avanzar estado", que valida las reglas.
+- **Pie:** "N tickets encontrados".
+
+**Nuevo ingreso (`/tecnico/nuevo-ingreso`):** cuatro secciones numeradas en dos columnas (una en móvil).
+
+1. **Cliente** ("Datos de contacto"):
+   - Nombre completo, obligatorio.
+   - Teléfono / WhatsApp: obligatorio, solo dígitos, 10, empieza en 09.
+   - Correo: obligatorio, con la ayuda "Aquí recibirá la confirmación del ingreso".
+   - Cédula o RUC: opcional.
+   - Al completar una cédula o un teléfono ya registrados aparece el aviso "Cliente registrado: <nombre>" con **"Usar sus datos"**, que autocompleta.
+2. **Equipo** ("Identificación del dispositivo"):
+   - Tipo (obligatorio) y Marca (obligatorio, con buscador y la opción "Otra marca…", que muestra el campo "Nueva marca").
+   - Modelo, Color y Número de serie.
+   - Si el serial existe, aparece el aviso "Este equipo ya ingresó antes" con **"Ver historial"**, que abre un panel lateral con sus ingresos anteriores, sin salir del formulario.
+3. **Recepción** ("Condiciones y técnico responsable"):
+   - Síntomas reportados, obligatorio, mínimo 10 caracteres.
+   - Estado físico y Accesorios.
+   - Técnico responsable: obligatorio. Solo técnicos activos con la especialidad del tipo y su carga ("Mateo Ruiz · 3 activos"). Si no se eligió tipo, aparece desactivado con "Elige primero el tipo de equipo".
+4. **Fotos del daño** ("Captura de 1 a 3 zonas"): tres casillas (Vista general, Zona afectada, Número de serie).
+   - Cada una con **"Tomar o subir foto"** (abre la cámara en móvil con `capture="environment"` o el selector de archivos).
+   - Vista previa con **"Cambiar"** y **"Quitar"**.
+   - Insignia "Estado inicial: Recibido".
+
+**Pie fijo de acciones:**
+- **"Cancelar"**: si hay datos, pide confirmación ("¿Descartar el ingreso?") → `/tecnico`.
+- **"Confirmar por el cliente"** (secundario con ícono de sobre): activo solo con el formulario válido.
+  - Pulsado → `POST /tecnico/confirmaciones` → el formulario queda bloqueado y aparece la **tarjeta de confirmación** sobre el pie.
+- **"Guardar ingreso"** (principal): desactivado hasta que la confirmación esté `ACEPTADA`.
+  - Pulsado → `POST /tecnico/confirmaciones/:id/ticket` → `/tecnico/ingreso-creado/:codigo`.
+
+**Tarjeta de confirmación** (consulta cada 5 s):
+- **Pendiente:**
+  - Ícono de sobre y "Esperando la aceptación del cliente".
+  - "Enviamos el formulario y los términos a <correo>. El enlace vence en 23:41:10".
+  - **"Reenviar correo"** → nuevo token y nuevo envío.
+  - **"Editar datos"** → anula la confirmación y desbloquea el formulario.
+  - **"Anular"** → anula y desbloquea.
+- **Aceptada:** ícono de verificación y "El cliente aceptó el ingreso el <fecha y hora>. Ya puedes guardar". "Guardar ingreso" se activa y recibe el foco.
+- **Expirada o anulada:** el mensaje correspondiente y **"Enviar de nuevo"**.
+- **Error de envío:** "No pudimos enviar el correo a <correo>". Ofrece **"Reintentar"** y **"Editar datos"**.
+
+La confirmación pendiente sobrevive a recargar la página: se recupera del servidor.
+
+**Ticket creado (`/tecnico/ingreso-creado/:codigo`):**
+- Ícono de éxito, "Ingreso registrado" y "Ticket creado correctamente". Explica que el equipo quedó en estado Recibido.
+- Código grande en monoespaciada, con **"Copiar"**.
+- Estado de los avisos al cliente (WhatsApp y correo: Enviado, En cola o Falló) con el enlace de seguimiento.
+- **"Nuevo ingreso"** → formulario vacío.
+- **"Ver ticket"** → detalle de **ese** ticket.
+
+**Detalle del ticket (`/tecnico/tickets/:codigo/:pestana`):**
+- **"Volver a tickets"**.
+- **Encabezado:** "Ticket <código>", equipo, serial e insignia de estado.
+- **"Avanzar estado"** (principal):
+  - Desactivado con la ayuda visible bajo el botón cuando no se puede: "Esperando que el cliente acepte la orden de trabajo", "Envía una orden de trabajo y espera su aceptación", "Registra el diagnóstico final".
+  - Activo → diálogo "Avanzar a <estado siguiente>" con nota opcional → **"Confirmar avance"**.
+  - No aparece en Listo ni en Cancelado.
+- **Banner de cancelación:** si el ticket está cancelado, banner rojo con "Ticket cancelado por rechazo de la orden de trabajo (versión N) el <fecha>". El stepper conserva las etapas cumplidas y marca la cancelación en rojo.
+- **Stepper:** 5 etapas con número, nombre, fecha real o estimada debajo, y check en las cumplidas. La línea conectora pasa entre los círculos, nunca sobre el texto.
+
+Las 7 pestañas, con la pestaña en la URL:
+
+1. **Resumen.** Tres tarjetas: Cliente (con **"Copiar teléfono"**), Equipo y Reparación.
+   - Tarjeta **"Fechas estimadas"**, con **"Editar fechas"**. Abre un diálogo con 4 selectores de fecha y hora; valida que sean crecientes. **"Guardar"**.
+   - Tarjeta **"Confirmación del cliente"**: fecha de aceptación, versión de términos e IP parcial.
+2. **Fotos.** Galería de 1 a 3 fotos con su zona. Clic → visor ampliado con flechas y Escape. Las fotos no se reemplazan después de crear el ticket.
+3. **Diagnóstico IA.**
+   - Banner "Diagnóstico asistido".
+   - Dos secciones independientes:
+     - **Análisis por imágenes:** casillas sobre las miniaturas (de 1 a 3) y los síntomas incluidos en solo lectura.
+     - **Análisis por recepción:** síntomas, estado físico, accesorios, equipo y serial, en solo lectura.
+   - **"Solicitar análisis":** desactivado si no hay fotos marcadas en "Imágenes", o si el ticket no está en Recibido ni Diagnóstico (con el motivo).
+   - Estados de cada solicitud:
+     - **Pendiente:** indicador animado y "Analizando…".
+     - **Completado:** insignia, confianza orientativa (Alta, Media o Baja) con el aviso de RN-20, "Daño sugerido", "Procedimiento sugerido" y "Referencias sugeridas por la IA, sin verificar" (enlaces externos con ícono).
+     - **Fallido:** alerta con el motivo y **"Reintentar"**.
+   - Botones de decisión:
+     - **"Aprobar"** → copia al diagnóstico final y lleva a esa pestaña con el aviso "Se copió la sugerencia; revísala y guarda".
+     - **"Ajustar"** → copia y deja el foco en el campo "Daño".
+     - **"Rechazar"** → confirmación.
+   - La decisión tomada se muestra resaltada y se puede cambiar mientras no exista orden enviada.
+   - **"Historial de análisis":** lista con tipo, estado, decisión, autor y hora.
+   - El botón "Simular estado fallido" del Figma **no existe**.
+4. **Diagnóstico final.**
+   - Campos: "Daño identificado" (obligatorio), "Procedimiento" (obligatorio) y "Notas".
+   - Si viene de la IA, etiqueta "Basado en el análisis por <tipo> del <fecha>" con **"Quitar vínculo"**.
+   - **"Guardar diagnóstico"** → alerta de éxito.
+   - Se puede editar mientras el ticket no esté en Listo ni Cancelado.
+5. **Notificaciones.**
+   - Registro cronológico de avisos al cliente: canal (ícono), tipo, destinatario parcial, estado (Pendiente, Enviado, Entregado o Falló), intentos y fecha.
+   - Los fallidos muestran el motivo y **"Reintentar"**.
+6. **Orden de trabajo.**
+   - **Sin versiones:**
+     - Estado vacío "Aún no hay una orden de trabajo".
+     - **"Crear orden de trabajo"**: activo solo en Diagnóstico o En reparación y con diagnóstico final.
+     - Fuera de esos estados, se muestra "Orden de trabajo bloqueada" con el motivo.
+   - **Barra de versiones:** pestañas "Versión N" con su insignia (Borrador, Enviada, Aceptada, Rechazada, Reemplazada).
+     - **"Crear nueva versión"**: visible si la versión vigente no es borrador y el ticket lo permite. Copia las líneas a un borrador nuevo y lo selecciona.
+     - No hay límite de versiones.
+   - **Cabecera:** número "OT-000123", cliente (copia), fecha de envío y estado.
+   - **Líneas:** Tipo (Mano de obra, Repuesto, Otro), Descripción, Cantidad, Precio unitario (con prefijo $) y Total de línea, más **"Quitar línea"** (ícono) en borrador.
+     - Validación en vivo: el precio acepta "10", "10,50" o "10.50", con hasta 2 decimales; si no, muestra "Usa 10, 10,50 o 30,50".
+     - **"Agregar línea"**.
+   - **Total:** una sola cifra grande, "Total de la orden". No hay subtotal ni IVA.
+   - **Aviso del costo de revisión:** "Si el cliente rechaza esta orden, se cobrará $10,00 por la revisión y el diagnóstico".
+   - **Versión no borrador:** aviso con candado: "Esta versión ya fue enviada y no puede editarse. Crea una nueva versión para corregir valores o agregar piezas; el cliente deberá aceptarla o rechazarla nuevamente".
+   - **"Guardar borrador"** (secundario): automático con 800 ms de espera, y también manual.
+   - **"Enviar orden de trabajo"** (principal):
+     - Desactivado sin líneas válidas o sin diagnóstico final, con el motivo.
+     - Diálogo: "Se enviará la versión N. Quedará bloqueada y el cliente recibirá por WhatsApp y correo un aviso con el enlace para revisarla y aceptarla o rechazarla".
+     - **"Cancelar"** / **"Confirmar envío"** → alerta "Orden de trabajo enviada", con el estado de los avisos.
+   - **Versión enviada pendiente:** franja ámbar "Esperando la respuesta del cliente desde <fecha>". Los botones "Simular aceptación" y "Simular rechazo" del Figma **no existen**.
+   - **Botón PDF:** **"Descargar PDF"** en cualquier versión enviada.
+7. **Historial.**
+   - Línea de tiempo de eventos (consulta del repositorio de historial, que une estados, fotos, análisis IA, validaciones, diagnóstico final, versiones de la orden, respuestas del cliente y avisos), con ícono, descripción, autor y fecha.
+   - Tarjeta **"Ingresos anteriores de este equipo"** (mismo serial).
+   - Tarjeta **"Otros equipos del cliente"**: equipos e ingresos del mismo cliente, cada uno con su estado y fecha; clic → abre ese ticket.
+
+**Perfil (`/tecnico/perfil`):** igual que el del administrador, más "Especialidades" en solo lectura ("Asignadas por el administrador").
+
+### 10.6 Rol cliente (color violeta; diseño primero para móvil)
+
+**Principios para que el cliente no se pierda:**
+- Una sola acción principal por pantalla.
+- Lenguaje simple, sin términos internos: "En reparación" y no "EN_REPARACION"; nunca "ticket": se dice "tu reparación" o "tu código".
+- Siempre visible: qué está pasando, qué tiene que hacer el cliente (si algo) y cómo pedir ayuda (botón de WhatsApp del taller).
+- Encabezado con el logo y "Seguimiento de reparación". **No hay "Cerrar sesión"**: se reemplaza por **"Consultar otro código"**.
+- Pie con el negocio, "Términos y condiciones", los créditos de los desarrolladores y "Acceso del personal".
+
+**Consulta (`/seguimiento`):**
+- **Hero:** "Consulta el estado de tu reparación", con una línea de apoyo.
+- **Guía de 3 pasos:** 1 Ingresa tu código, 2 Revisa el progreso, 3 Responde si hay una orden.
+- **Formulario:** "Código de seguimiento" (mayúsculas automáticas, 4 a 8 caracteres, se completa solo si llega `?codigo=`) y "Últimos 4 dígitos de tu teléfono" (teclado numérico).
+  - **"Consultar estado"** → `POST /publico/consultas` → `/seguimiento/estado`.
+  - Error: tarjeta con el mensaje genérico y el número de intento ("Intento 2 de 5").
+  - Bloqueo: cuenta regresiva y botón desactivado.
+- **Tarjeta "¿Dónde encuentro mi código?"** con un ejemplo del mensaje de WhatsApp.
+- **Nota de privacidad.**
+- **Cargando:** esqueleto con la forma del resultado.
+
+**Resultado (`/seguimiento/estado`):** se refresca cada 30 s y muestra "Actualizado hace N min" con **"Actualizar ahora"**, que consulta de verdad.
+
+1. **Resumen del estado:**
+   - Franja con el color del estado, insignia y una frase por estado:
+     - "Recibimos tu equipo"
+     - "Estamos identificando la falla"
+     - "Tu equipo está en reparación"
+     - "Estamos haciendo las pruebas finales"
+     - "Tu equipo está listo para retirar"
+   - Una línea de lo que sigue.
+   - Si hay una orden pendiente, la línea es "Necesitamos tu respuesta para continuar", con **"Revisar orden de trabajo"**, que desplaza hasta la tarjeta.
+2. **Tarjeta "Listo para retirar"** (solo en Listo): horario, dirección, teléfono, **"Cómo llegar"** (abre el mapa con la dirección) y **"Descargar orden de trabajo (PDF)"** de la versión aceptada.
+3. **"Progreso de tu reparación":** línea vertical de 5 etapas.
+   - Recibido muestra "Recibido el <fecha real>".
+   - Las etapas cumplidas muestran "Completado el <fecha real>" y, en pequeño, "Estimado: <fecha>".
+   - La etapa actual se resalta con "En curso · estimado <fecha>".
+   - Las futuras muestran "Fecha estimada: <fecha>".
+   - Nota al pie: "Las fechas estimadas pueden cambiar según la complejidad del daño y la disponibilidad de repuestos" (término f).
+4. **Tarjeta de la orden de trabajo pendiente** (solo si hay una `ENVIADA`):
+   - Título: "Tu autorización es necesaria" (versión 1) o "Actualizamos tu orden de trabajo" (versión 2 o posterior, con la etiqueta "Versión N").
+   - Tabla: Descripción, Cantidad, Precio e Importe.
+     - En versiones 2 o posteriores, las líneas **Nueva** (fondo verde suave), **Modificada** (fondo ámbar, con "Antes: 1 × $95,00") y **Eliminada** (tachada).
+   - "Total a autorizar", en grande.
+   - **Bloque "Antes de decidir"**, siempre visible y en lenguaje claro:
+     - **Si aceptas:** autorizas el total y continuamos con la reparación. Pagas al retirar tu equipo.
+     - **Si rechazas:** la reparación se cancela de forma definitiva y no se hará ningún trabajo adicional. Se cobrará **$10,00** (el valor de `ORT_COSTO_REVISION`) por la revisión y el diagnóstico ya realizados. Te contactaremos para coordinar el pago de ese valor y la devolución de tu equipo.
+     - Enlace "Leer términos y condiciones" → `/terminos` en otra pestaña.
+   - **"Rechazar"** (secundario, a la izquierda) → diálogo "¿Rechazar la orden de trabajo?", que repite las consecuencias y el costo. **"Volver"** / **"Sí, rechazar y cancelar la reparación"** (rojo). Al confirmar, muestra la pantalla de cancelación.
+   - **"Aceptar orden de trabajo"** (principal) → diálogo "¿Aceptar la orden por $<total>?". **"Volver"** / **"Sí, aceptar"** → alerta verde "Gracias, continuamos con tu reparación".
+   - La versión reemplazada se muestra plegada debajo ("Ver versión anterior").
+5. **"Historial de órdenes de trabajo":** versión, fecha, total e insignia.
+6. **Columna lateral** (abajo en móvil):
+   - "Tu equipo": tipo, marca, modelo, color, serial enmascarado `••••JGH5` y fecha de ingreso.
+   - **"Contactar por WhatsApp"**: `https://wa.me/<CFG_TELEFONO_WHATSAPP>?text=Hola, consulto por mi reparación <código>`.
+   - **"Consultar otro código"** → borra la sesión pública → `/seguimiento`.
+
+**Cancelado:**
+- Ícono rojo y "Tu reparación fue cancelada".
+- Texto: "Registramos el rechazo de la orden de trabajo (versión N) el <fecha>. No se hará ningún trabajo adicional. El costo de revisión es $10,00. Te contactaremos para coordinar el pago y la devolución de tu equipo".
+- Línea de tiempo terminada en Cancelado (en rojo), historial de órdenes, **"Contactar por WhatsApp"** y **"Consultar otro código"**.
+
+**Confirmar ingreso (`/confirmar-ingreso/:token`)**, pantalla nueva y primero para móvil:
+- Encabezado con el logo.
+- Título "Confirma el ingreso de tu equipo".
+- **Resumen** en tarjetas:
+  - Tus datos: nombre, teléfono parcial y correo.
+  - Tu equipo: tipo, marca, modelo, color y serial.
+  - Lo que nos contaste: síntomas, estado físico y accesorios.
+  - Técnico responsable (nombre).
+  - Fecha.
+- **"Términos y condiciones"**: texto completo en un panel con desplazamiento.
+- Casilla obligatoria "Leí y acepto los términos y condiciones y autorizo el tratamiento de mis datos para este servicio".
+- **"Aceptar ingreso del equipo"** (principal, desactivado hasta marcar la casilla) → `POST /confirmaciones/:token/aceptar` → pantalla de éxito: "Listo. Autorizaste el ingreso. En unos minutos recibirás tu código de seguimiento por WhatsApp y correo".
+- Si no está de acuerdo: texto "Si algún dato no es correcto, avisa al técnico antes de aceptar" y **"Contactar por WhatsApp"**.
+- **Estados:** enlace vencido ("Este enlace venció. Pide al técnico que te lo envíe de nuevo"), ya aceptado ("Ya aceptaste este ingreso") y anulado. Cada uno con el teléfono del taller.
+
+**Términos (`/terminos`):** versión vigente, fecha de vigencia y texto con formato de lista, con **"Volver"**.
+
+**Errores:**
+- Sin conexión: "Parece que no tienes conexión", con **"Reintentar"**.
+- Error del servidor: "Tuvimos un problema al consultar", con **"Reintentar"** y **"Volver al inicio"**.
+- 404: "No encontramos esta página", con **"Ir al inicio"**.
+
+### 10.7 Mensajes al cliente (plantillas)
+
+Las variables van entre `{}`. Los de WhatsApp usan plantillas aprobadas en Meta (categoría *utility*) con los mismos textos.
+
+| Tipo | Canal | Texto |
+|:--|:--|:--|
+| CONFIRMACION_INGRESO | Correo | Asunto: "Confirma el ingreso de tu equipo en {negocio}". Cuerpo: saludo, resumen del formulario (cliente, equipo, recepción), términos completos y botón "Aceptar ingreso del equipo" → `{url}/confirmar-ingreso/{token}`; "Este enlace vence el {fecha}". |
+| ORDEN_SERVICIO | WhatsApp | "Hola {nombre}. {negocio} recibió tu {tipo} {marca}. Tu código de seguimiento es {codigo}. Consulta el avance aquí: {url}/seguimiento?codigo={codigo} (te pediremos los 4 últimos dígitos de este teléfono)." |
+| ORDEN_SERVICIO | Correo | Asunto: "Recibimos tu equipo · código {codigo}". Mismo contenido, más el resumen del ingreso y las fechas estimadas. |
+| CAMBIO_ESTADO | WhatsApp | "Hola {nombre}. Tu {tipo} pasó a: {estado}. {frase_estado} Detalle: {url}/seguimiento?codigo={codigo}" |
+| ORDEN_TRABAJO_ENVIADA | WhatsApp y correo | "Hola {nombre}. Te enviamos la orden de trabajo de tu {tipo} (versión {version}) por {total}. Revísala y acéptala o recházala aquí: {url}/seguimiento?codigo={codigo}. Si la rechazas, se cobrará {costo_revision} por la revisión." |
+| AVISO_FINALIZACION | WhatsApp y correo | "Hola {nombre}. Tu {tipo} está listo para retirar en {direccion}, de lunes a viernes de 08:30 a 18:00. Código: {codigo}." |
+
+Los correos usan una plantilla HTML sobria con el logo del negocio, sin imágenes de fondo, con versión de texto plano y pie con dirección y teléfono.
+
+---
+
+## 11. Sistema de diseño
+
+### 11.1 Dirección visual
+
+Interfaz de **taller técnico profesional**: precisa, tranquila y legible, con densidad de información media.
+
+**Qué evitar** (para que no se vea genérica ni "hecha con IA"):
+- degradados morado-azul;
+- tarjetas con sombras exageradas;
+- ilustraciones genéricas, emojis o íconos de colores mezclados;
+- textos de relleno.
+
+**En qué se apoya la identidad:**
+1. **Un color por rol** sobre una base neutra común: el administrador conserva el azul marino del diseño; el técnico usa verde azulado y el cliente violeta.
+2. **Tipografía con carácter técnico:** IBM Plex Sans para la interfaz e IBM Plex Mono para códigos, seriales y números de orden. Se cargan desde Google Fonts con `display=swap`.
+3. **Detalles de oficio:**
+   - códigos de seguimiento con caracteres espaciados en monoespaciada;
+   - insignias de estado con un punto de color;
+   - líneas finas de 1 px;
+   - números tabulares en tablas y montos (`font-variant-numeric: tabular-nums`).
+
+### 11.2 Tokens (`design-system/tokens.css`, variables CSS + `@theme` de Tailwind v4)
+
+**Neutros (comunes a los tres roles):**
+
+| Token | Claro | Oscuro |
+|:--|:--|:--|
+| `--color-fondo` | `#F3F5F7` | `#0D1726` |
+| `--color-superficie` | `#FFFFFF` | `#142236` |
+| `--color-superficie-2` | `#F7F9FA` | `#1A2E45` |
+| `--color-borde` | `#DCE3E8` | `#2A3B50` |
+| `--color-borde-suave` | `#EDF0F2` | `#27384C` |
+| `--color-texto` | `#334155` | `#DCE5EF` |
+| `--color-titulo` | `#152033` | `#E7EEF7` |
+| `--color-texto-suave` | `#64748B` | `#94A3B8` |
+| `--color-texto-tenue` | `#8492A4` | `#718096` |
+
+**Acento por rol.** Se aplica con el atributo `data-rol` en el *layout*: `admin`, `tecnico` o `cliente`.
+
+| Token | Administrador | Técnico | Cliente |
+|:--|:--|:--|:--|
+| `--acento` | `#1F3A5F` | `#16818A` | `#6651A3` |
+| `--acento-hover` | `#172D4A` | `#116C74` | `#56428E` |
+| `--acento-texto` (enlaces, códigos) | `#27609D` | `#11727A` | `#5B47A0` |
+| `--acento-suave` (fondos) | `#E7EEF7` | `#E3F4F5` | `#EFEBFA` |
+| `--acento-foco` (anillo) | `#6F89AA` | `#36A0A6` | `#8975C4` |
+| `--barra-lateral` | `#1F3A5F` | `#0D5C63` | (no tiene) |
+| `--barra-lateral-activo` | `#60A5FA` | `#7DD3D7` | (no tiene) |
+| `--acento` en oscuro | `#3B6EA8` | `#2AA3AC` | `#8975C4` |
+
+**Estados de reparación (insignias, barras, stepper):**
+
+| Estado | Fondo | Texto y punto |
+|:--|:--|:--|
+| Recibido | `#EEF1F4` | `#64748B` |
+| Diagnóstico | `#EAF2FF` | `#2563A8` |
+| En reparación | `#FFF1DC` | `#C46B08` |
+| Pruebas | `#F2EBFF` | `#7442BD` |
+| Listo | `#E6F7EF` | `#17865F` |
+| Cancelado | `#FFEBEB` | `#C43F3F` |
+
+**Semánticos:** éxito `#17865F` (fondo `#E6F7EF`); advertencia `#986214` (fondo `#FFF8E8`); peligro `#C43F3F` (fondo `#FFEBEB`); información `#2563A8` (fondo `#EAF2FF`). En modo oscuro, los fondos semánticos bajan al 15 % de opacidad del color.
+
+**Tipografía** (escala en rem, base 16 px del navegador):
+
+| Uso | Tamaño | Peso | Interlineado |
+|:--|:--|:--|:--|
+| Display (hero del portal y login) | 2.5rem (móvil 2rem) | 600 | 1.1, `letter-spacing -0.02em` |
+| H1 de página | 1.75rem | 600 | 1.2 |
+| H2 de panel | 1.125rem | 600 | 1.3 |
+| H3 | 1rem | 600 | 1.4 |
+| Texto base | 0.875rem | 400 | 1.55 |
+| Texto pequeño (ayudas, metadatos) | 0.8125rem | 400 | 1.45 |
+| Etiqueta superior (eyebrow, mayúsculas) | 0.75rem | 600 | `letter-spacing 0.08em` |
+| Código y serial (Plex Mono) | 0.875rem | 600 | `letter-spacing 0.06em` |
+| Indicadores (KPI) | 1.75rem | 600 | 1.1, tabulares |
+
+**Espaciado** (base 4 px): 4, 8, 12, 16, 20, 24, 32, 40, 48, 64.
+
+**Radios:** 6 px en campos e insignias, 8 px en botones, 12 px en paneles, 16 px en diálogos, círculo en avatares.
+
+**Sombras:** panel `0 1px 2px rgb(16 24 40 / .04)`; diálogo `0 24px 48px rgb(16 24 40 / .18)`; botón principal `0 6px 16px <acento> al 14 %`. En modo oscuro no hay sombras; se usan bordes.
+
+**Movimiento:** 150 ms `ease-out` en *hover* y foco; 200 ms en diálogos (opacidad y escala 0,98 → 1). Se respeta `prefers-reduced-motion`.
+
+**Puntos de corte:** 640, 820, 1024 y 1280 px. La barra lateral es fija desde 1024 px.
+
+### 11.3 Componentes base (`design-system/`)
+
+Cada componente se documenta con sus variantes y estados (normal, *hover*, foco, desactivado, cargando, error):
+
+- **Button:** variantes principal, secundario, texto y peligro; tamaños sm (32 px), md (40 px) y lg (48 px, para el cliente); con ícono opcional y estado de carga (indicador en lugar del ícono, texto conservado).
+- **IconButton:** con `aria-label` obligatorio.
+- **Field:** etiqueta, control, ayuda y error. **Input**, **Select** (con buscador), **Textarea**, **Checkbox**, **Switch**, **DatePicker**, **MoneyInput** (prefijo $, coma decimal) y **PhotoSlot**.
+- **Badge** de estado de reparación, **Badge** de estado de la orden y **Tag**.
+- **Panel** con cabecera (título, subtítulo, acción), **KpiCard**, **Table** (orden, paginación, fila clicable con teclado) y **Cards** en móvil.
+- **Tabs** con URL, **Stepper** horizontal (personal) y **Timeline** vertical (cliente y historial).
+- **Modal** y **ConfirmDialog** (foco atrapado, Escape, `aria-labelledby`), **Drawer**, **Toast** (abajo a la derecha; abajo al centro en móvil) y **Alert** en línea.
+- **Skeleton**, **EmptyState** (ícono lineal, título y una acción) y **ErrorState**.
+- **Avatar** (foto o iniciales con color derivado del nombre), **NotificationBell** y **ThemeToggle**.
+- **AppShell** por rol (barra lateral y barra superior) y **PublicShell**.
+
+### 11.4 Logos e íconos
+
+- **Logo del negocio:** `servitec-logo.png` de la exportación de Figma Make (`public/`). Va en la barra lateral, el login, el portal, los correos y el PDF. Genera también una versión SVG limpia: monograma de un monitor con una lupa y una línea de pulso, más el texto "Servitec", en `#1F3A5F` y `#0EA5C6`. Debe tener la versión clara y la oscura (texto `#E7EEF7`).
+- **Marca del producto:** "DiagnostIA", logotipo tipográfico en IBM Plex Sans 600 donde "Diagnost" va en el color del título y "IA" en el acento del rol administrador (`#27609D`), sin separación entre ambos. Isotipo simple: una lupa cuyo mango forma una línea de pulso (diagnóstico) con un punto de nodo dentro del lente (inteligencia artificial), dibujada con trazo uniforme de 2 px. Se usa en el favicon, la pestaña del navegador y el pie ("DiagnostIA · Ingeniería de software: …"). Entrégalo en SVG (`logo-diagnostia.svg`, `favicon.svg`) en versión clara y oscura, con área de respeto igual a la altura de la "I" y tamaño mínimo de 24 px.
+- **Íconos:** solo Lucide, 20 px en interfaz y 16 px en línea, trazo 1.75, color heredado. Ningún emoji en ninguna parte.
+
+---
+
+## 12. Integración con IA (OpenAI GPT-4o)
+
+- **Configuración:**
+  - `OPENAI_API_KEY`;
+  - `OPENAI_MODEL=gpt-4o-2024-08-06`, el modelo del documento aprobado. OpenAI anunció que retira GPT-4o de la API el 14 de enero de 2027; el valor se cambia sin tocar código y `DIA_MODELO` guarda el modelo usado;
+  - `OPENAI_TIMEOUT_S=60`.
+- **API:** Responses API con *Structured Outputs* (`text.format` de tipo `json_schema`, `strict: true`). Las imágenes se envían en base64 (`data:image/jpeg;base64,...`), reducidas a 1024 px de lado máximo.
+- **Esquema de respuesta:**
+
+```json
+{
+  "name": "diagnostico_taller",
+  "strict": true,
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["danio_sugerido", "procedimiento_sugerido", "confianza", "referencias"],
+    "properties": {
+      "danio_sugerido": { "type": "string", "description": "Falla más probable, en una o dos oraciones." },
+      "procedimiento_sugerido": { "type": "string", "description": "Pasos numerados y seguros para comprobar y reparar." },
+      "confianza": { "type": "number", "description": "Entre 0 y 1; estimación propia del modelo." },
+      "referencias": {
+        "type": "array", "maxItems": 4,
+        "items": {
+          "type": "object", "additionalProperties": false,
+          "required": ["tipo", "titulo", "url", "fuente"],
+          "properties": {
+            "tipo": { "type": "string", "enum": ["VIDEO", "ARTICULO"] },
+            "titulo": { "type": "string" },
+            "url": { "type": "string" },
+            "fuente": { "type": "string" }
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+- **Mensaje de sistema:** "Eres un técnico senior de reparación de laptops, impresoras, CPU y monitores en Ecuador. Analizas la evidencia y propones la falla más probable y un procedimiento seguro, paso a paso. Respondes en español neutro. Si la evidencia no basta, lo dices en el daño sugerido y bajas la confianza. Las referencias deben ser fuentes reconocidas (fabricante, iFixit, documentación técnica); si no conoces una URL real, devuelve la lista vacía."
+- **Mensaje de usuario (por tipo de análisis, patrón Factory):**
+  - **Imagen:** tipo, marca y modelo del equipo, más los síntomas, y de 1 a 3 imágenes con su zona.
+  - **Recepción:** tipo, marca, modelo y color, más los síntomas, el estado físico y los accesorios.
+- **Posproceso:** validar con Pydantic; limitar la confianza a [0, 1]; descartar referencias cuya URL no empiece por `http`; guardar latencia, tokens y JSON completo.
+
+---
+
+## 13. API REST (`/api/v1`)
+
+Todas las respuestas son JSON. Las fechas van en ISO 8601 con zona. El dinero viaja como cadena decimal (`"140.00"`). Los errores siguen el formato de 7.3. La documentación OpenAPI está en `/api/docs` (solo en desarrollo).
+
+| Método | Ruta | Rol | Descripción |
+|:--|:--|:--|:--|
+| POST | `/auth/login` | Público | Inicia sesión (cookies). |
+| POST | `/auth/logout` | Personal | Cierra sesión. |
+| POST | `/auth/refresh` | Personal | Renueva el acceso. |
+| GET | `/auth/me` | Personal | Usuario actual, rol, si debe cambiar contraseña. |
+| POST | `/auth/cambiar-contrasena` | Personal | Cambia contraseña (provisional o normal). |
+| GET/PATCH | `/perfil` | Personal | Ver y editar el perfil. |
+| POST | `/perfil/foto` | Personal | Subir foto (multipart). |
+| GET | `/catalogos/tipos-dispositivo` | Personal | Tipos activos. |
+| GET | `/catalogos/marcas?q=` | Personal | Marcas activas. |
+| GET | `/notificaciones` | Personal | Avisos internos (paginados) y número sin leer. |
+| POST | `/notificaciones/{id}/leer` · `/notificaciones/leer-todas` | Personal | Marcar leídas. |
+| GET | `/admin/dashboard` | Adm | Indicadores, tickets por estado, carga por técnico, tiempos y 3 últimos tickets. |
+| GET | `/admin/tickets?q=&estado=&tecnico=&desde=&hasta=&pagina=` | Adm | Lista paginada. |
+| GET | `/admin/tickets/{codigo}` | Adm | Detalle completo (todas las pestañas). |
+| PATCH | `/admin/tickets/{codigo}/tecnico` | Adm | Reasignar. |
+| GET | `/admin/tecnicos` | Adm | Lista con especialidades y tickets activos. |
+| POST | `/admin/tecnicos` | Adm | Crear (devuelve contraseña provisional una sola vez). |
+| PATCH | `/admin/tecnicos/{id}` | Adm | Editar datos y especialidades. |
+| PATCH | `/admin/tecnicos/{id}/estado` | Adm | ACTIVO, INACTIVO o ELIMINADO. |
+| GET | `/admin/tecnicos/{id}/tickets` | Adm | Tickets activos del técnico. |
+| GET | `/tecnico/dashboard` | Téc | Contadores, tickets activos y confirmaciones pendientes. |
+| GET | `/tecnico/buscar?q=` | Téc | Búsqueda rápida por código o serial. |
+| GET | `/tecnico/tickets?q=&estado=&orden=` | Téc | Mis tickets. |
+| GET | `/tecnico/tickets/{codigo}` | Téc | Detalle (resumen, estado y permisos de acciones). |
+| GET | `/tecnico/clientes/buscar?identificacion=&telefono=` | Téc | Autocompletar cliente. |
+| GET | `/tecnico/dispositivos/buscar?serial=` | Téc | Aviso de equipo repetido e historial. |
+| GET | `/tecnico/tecnicos-disponibles?tipo=` | Téc | Técnicos activos con esa especialidad y su carga. |
+| POST | `/tecnico/archivos/temporales` | Téc | Subir foto temporal (multipart); devuelve clave. |
+| POST | `/tecnico/confirmaciones` | Téc | Crear confirmación y enviar correo. |
+| GET | `/tecnico/confirmaciones/{id}` | Téc | Estado (para el *polling*). |
+| POST | `/tecnico/confirmaciones/{id}/reenviar` · `/anular` | Téc | Reenviar o anular. |
+| POST | `/tecnico/confirmaciones/{id}/ticket` | Téc | Guardar ingreso (crea el ticket). |
+| POST | `/tecnico/tickets/{codigo}/estado` | Téc | Avanzar estado `{nota}`. |
+| PUT | `/tecnico/tickets/{codigo}/fechas-estimadas` | Téc | Editar fechas estimadas. |
+| GET | `/tecnico/tickets/{codigo}/fotos/{posicion}` | Personal | Archivo de la foto (autorizado). |
+| POST | `/tecnico/tickets/{codigo}/diagnosticos-ia` | Téc | Solicitar análisis `{tipo, imagenes[]}` → 202. |
+| GET | `/tecnico/tickets/{codigo}/diagnosticos-ia` | Téc | Lista e historial. |
+| POST | `/tecnico/diagnosticos-ia/{id}/validacion` | Téc | `{decision: APROBADO, AJUSTADO o RECHAZADO}`. |
+| GET/PUT | `/tecnico/tickets/{codigo}/diagnostico-final` | Téc | Ver y guardar. |
+| GET | `/tecnico/tickets/{codigo}/ordenes` | Téc | Versiones con líneas y totales. |
+| POST | `/tecnico/tickets/{codigo}/ordenes` | Téc | Crear versión (vacía o copia de la vigente). |
+| PUT | `/tecnico/ordenes/{id}/lineas` | Téc | Reemplazar líneas del borrador. |
+| POST | `/tecnico/ordenes/{id}/enviar` | Téc | Enviar versión. |
+| GET | `/ordenes/{id}/pdf` | Personal | PDF de una versión. |
+| GET | `/tecnico/tickets/{codigo}/notificaciones` | Téc | Registro de avisos. |
+| POST | `/tecnico/notificaciones-cliente/{id}/reintentar` | Téc | Reintentar envío. |
+| GET | `/tecnico/tickets/{codigo}/historial` | Personal | Línea de tiempo, ingresos del equipo y equipos del cliente. |
+| GET | `/publico/configuracion` | Público | Nombre, teléfonos, dirección y horario del negocio. |
+| GET | `/publico/terminos` | Público | Términos vigentes. |
+| POST | `/publico/consultas` | Público | `{codigo, ultimos4}` → sesión pública o error genérico. |
+| GET | `/publico/seguimiento` | Sesión pública | Estado, línea de tiempo, orden pendiente con diferencias e historial de órdenes. |
+| POST | `/publico/ordenes/{version}/respuesta` | Sesión pública | `{decision: ACEPTADA o RECHAZADA}`. |
+| GET | `/publico/ordenes/{version}/pdf` | Sesión pública | PDF de la versión aceptada. |
+| POST | `/publico/salir` | Sesión pública | Borra la sesión pública. |
+| GET | `/confirmaciones/{token}` | Público con token | Resumen del ingreso, términos y estado. |
+| POST | `/confirmaciones/{token}/aceptar` | Público con token | Acepta (`{acepta_terminos: true}`). |
+| GET | `/salud` | Público | Comprobación de vida (BD incluida). |
+
+---
+
+## 14. Seguridad
+
+- **Cookies:** `dg_access` y `dg_refresh` (`HttpOnly`, `Secure` en producción, `SameSite=Strict`); `dg_publico` limitada a `/api/v1/publico`.
+- **CSRF:** con `SameSite=Strict`, más la cabecera `X-Requested-With` obligatoria en métodos que modifican datos.
+- **Cabeceras:** CSP restrictiva (fuentes de Google Fonts y nada más externo), `X-Content-Type-Options`, `Referrer-Policy: same-origin` y `Permissions-Policy` (cámara solo en el mismo origen).
+- **Validación:** Pydantic en la entrada; consultas parametrizadas (ORM); sanitización de texto libre en plantillas (autoescape).
+- **Archivos:** nombre generado (UUID), nunca el original; tipo verificado por firma; fuera de la carpeta pública.
+- **Secretos:** solo en `.env`, nunca en el repositorio; `.env.example` con valores ficticios.
+
+---
+
+## 15. Levantamiento cliente-servidor y conexión a PostgreSQL
+
+### 15.1 Variables de entorno (`.env.example`)
+
+```dotenv
+APP_ENV=development
+APP_URL_PUBLICA=http://localhost:5173
+TZ=America/Guayaquil
+
+POSTGRES_DB=diagnostia
+POSTGRES_USER=diagnostia
+POSTGRES_PASSWORD=cambia_esta_clave
+DATABASE_URL=postgresql+psycopg://diagnostia:cambia_esta_clave@db:5432/diagnostia
+
+JWT_SECRETO=genera_64_caracteres_aleatorios
+JWT_MIN_ACCESO=30
+JWT_HORAS_RENOVACION=8
+
+OPENAI_API_KEY=
+OPENAI_MODEL=gpt-4o-2024-08-06
+OPENAI_TIMEOUT_S=60
+
+SMTP_HOST=mailpit
+SMTP_PORT=1025
+SMTP_USUARIO=
+SMTP_CLAVE=
+SMTP_REMITENTE="Servitec <no-responder@servitec.ec>"
+
+WHATSAPP_PROVEEDOR=consola          # consola | meta
+WHATSAPP_TOKEN=
+WHATSAPP_PHONE_NUMBER_ID=
+
+ALMACENAMIENTO_RUTA=/app/storage
+```
+
+### 15.2 Docker Compose
+
+Servicios:
+- `db`: `postgres:16-alpine`, volumen persistente, *healthcheck* `pg_isready`.
+- `mailpit`: bandeja web en `http://localhost:8025`.
+- `api`: imagen de Python 3.12 con WeasyPrint. Al iniciar ejecuta `alembic upgrade head` y luego `uvicorn app.main:app --host 0.0.0.0 --port 8000`. Depende de `db` sano. Volumen `storage`.
+- `web`: Node 22. En desarrollo ejecuta `npm run dev -- --host` (puerto 5173, proxy `/api` → `api:8000`); en producción, `nginx` sirve `dist/` y redirige `/api`.
+
+### 15.3 Comandos (documentarlos en el README)
+
+```bash
+cp .env.example .env                       # completar claves
+docker compose up -d --build               # levanta db, mailpit, api y web
+docker compose exec api python -m app.cli crear-admin --usuario admin --correo admin@servitec.ec
+docker compose exec api python -m app.cli cargar-demo   # opcional, solo desarrollo
+# Frontend:  http://localhost:5173      API: http://localhost:8000/api/docs      Correo: http://localhost:8025
+docker compose exec db psql -U diagnostia -d diagnostia -c "SELECT COUNT(*) FROM MAE_TIPOS_DISPOSITIVO;"
+```
+
+**Sin Docker** (alternativa documentada): PostgreSQL 16 local, base creada con `createdb`, `psql -f database/0X_*.sql` en orden (o `alembic upgrade head`), backend con `uv run uvicorn app.main:app --reload` y frontend con `npm run dev`.
+
+**Conexión:** SQLAlchemy async con `create_async_engine(DATABASE_URL, pool_size=10, max_overflow=5, pool_pre_ping=True)`. La sesión por petición se inyecta con `Depends(obtener_sesion)`. Al arrancar se comprueba la conexión, y `/api/v1/salud` responde `{"api":"ok","bd":"ok"}`.
+
+---
+
+## 16. Pruebas
+
+- **Backend unitarias:**
+  - generación de usuario y código;
+  - máquina de estados;
+  - cálculo de totales;
+  - fechas estimadas en días hábiles;
+  - construcción del prompt;
+  - plantillas de mensajes.
+- **Backend de integración** (PostgreSQL real con testcontainers y el SQL de la sección 8):
+  - cada endpoint, con sus permisos por rol;
+  - cada regla RN (incluidas las que deben fallar, con su código DG);
+  - transacciones de ingreso, envío y respuesta;
+  - outbox de avisos y reintentos.
+- **Frontend:**
+  - componentes del sistema de diseño (estados y accesibilidad);
+  - formularios (validaciones);
+  - hooks de datos con MSW.
+- **E2E con Playwright:**
+  1. Login de administrador → crear técnico con 2 especialidades → copiar credenciales.
+  2. Primer ingreso del técnico → cambio de contraseña.
+  3. Nuevo ingreso → confirmación (abrir el enlace desde Mailpit) → guardar → código.
+  4. Análisis IA con adaptador falso → aprobar → diagnóstico final.
+  5. Orden de trabajo → enviar → el cliente consulta y acepta → avanzar hasta Listo → el cliente descarga el PDF.
+  6. Corrección con versión 2 → el cliente rechaza → ticket cancelado.
+  7. Bloqueo del portal tras 5 fallos.
+  8. Accesibilidad con axe en cada pantalla.
+
+---
+
+## 17. Plan de implementación por fases
+
+| Fase | Entregable | Hecho cuando |
+|:--|:--|:--|
+| 1. Base | Repositorio, Docker Compose, SQL de la sección 8 vía Alembic, modelos ORM, configuración, salud | `docker compose up` deja la base con 22 tablas y `/salud` responde ok |
+| 2. Acceso | Login, sesión, cambio de contraseña, perfil, guardas por rol, AppShell y sistema de diseño base | E2E 1–2 pasan |
+| 3. Administración de técnicos | CRUD con especialidades, estados, reasignación | Pruebas de RN-01 a RN-06 pasan |
+| 4. Ingreso | Nuevo ingreso, fotos, confirmación por correo, página del cliente, guardar, avisos de ingreso, fechas estimadas | E2E 3 pasa |
+| 5. Diagnóstico | IA (real y falsa), validación, diagnóstico final | E2E 4 pasa con el adaptador falso; prueba manual con la clave real |
+| 6. Orden de trabajo y estados | Versiones, envío, PDF, avance de estados, notificaciones y reintentos | E2E 5–6 pasan |
+| 7. Portal del cliente | Consulta, resultado, respuesta, cancelado, términos, errores, bloqueo | E2E 5–7 pasan en móvil (390 px) |
+| 8. Supervisión | Dashboard del administrador, lista y detalle completo, campanas | Indicadores coinciden con las vistas SQL |
+| 9. Cierre | Modo oscuro completo, accesibilidad, rendimiento, README, `docs/api.md`, datos demo | E2E 8 sin violaciones; Lighthouse ≥ 90 en accesibilidad y buenas prácticas |
+
+**Definición de terminado (cada fase):** compila sin advertencias; Ruff, mypy y ESLint limpios; pruebas verdes; cobertura de servicios ≥ 80 %; pantallas revisadas contra el Figma y la sección 10 en 390 px y 1440 px, en claro y en oscuro; sin textos de relleno ni datos simulados en producción.
+
+---
+
+## 18. Lista de verificación final
+
+- [ ] Las 8 funcionalidades aprobadas funcionan de punta a punta.
+- [ ] Ningún botón "Simular…", credencial demo ni dato fijo del Figma quedó en la aplicación.
+- [ ] "Orden de trabajo" en los 3 roles; no aparecen "nota de venta", "factura", "presupuesto" ni IVA.
+- [ ] El costo de revisión ($10,00) sale de la configuración y se explica antes de rechazar.
+- [ ] Los términos se aceptan en la confirmación de ingreso y están en el portal y en el PDF.
+- [ ] El administrador ve los 3 últimos tickets, la carga por técnico con foto y tickets activos, y el detalle completo.
+- [ ] Un técnico puede tener varias especialidades; el ingreso filtra por ellas.
+- [ ] Ninguna reparación avanza sin orden aceptada (RN-13).
+- [ ] El cliente ve fechas reales y estimadas; Recibido muestra la fecha de recepción.
+- [ ] Sin emojis; íconos solo de Lucide; logos en SVG.
+- [ ] WCAG 2.1 AA verificado.
+- [ ] README con levantamiento completo probado desde cero.

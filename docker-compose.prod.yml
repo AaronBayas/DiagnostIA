@@ -1,0 +1,19 @@
+# Produccion: docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+services:
+  db:
+    ports: !reset []
+  mailpit:
+    profiles: ["desarrollo"]
+  api:
+    ports: !reset []
+    environment:
+      APP_ENV: production
+    depends_on: !override
+      db:
+        condition: service_healthy
+  web:
+    build:
+      target: prod
+    volumes: !reset []
+    ports: !override
+      - "80:80"
