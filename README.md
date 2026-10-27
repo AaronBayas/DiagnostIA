@@ -1,0 +1,2 @@
+# DiagnostIA
+Proyecto
