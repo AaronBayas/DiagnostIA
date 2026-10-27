@@ -1,2 +1,132 @@
 # DiagnostIA
-Proyecto
+
+Aplicativo web para la gestión y seguimiento de reparaciones de equipos electrónicos con apoyo al diagnóstico mediante inteligencia artificial.
+
+Universidad Estatal de Milagro (UNEMI), Ingeniería de Software. Estudio de caso práctico.
+Autores: Aaron Alejandro Bayas Caicedo y Jostin Fernando Chalan Mora. Tutora: Ing. Paulina Sofía Valle Oñate.
+Negocio de ejemplo: **Servitec**, Centro Servicio Norte.
+
+La especificación completa (fuente de verdad) está en [docs/DiagnostIA_Especificacion.md](docs/DiagnostIA_Especificacion.md). Las decisiones técnicas tomadas al construirlo están en [docs/decisiones.md](docs/decisiones.md) y la API en [docs/api.md](docs/api.md).
+
+## Roles
+
+| Rol | Qué hace | Entrada |
+|:--|:--|:--|
+| Administrador | Crea y gestiona técnicos, supervisa indicadores y tickets, reasigna técnicos. | `/login` |
+| Técnico | Registra ingresos con confirmación del cliente, pide análisis de IA, registra el diagnóstico final, emite órdenes de trabajo y avanza estados. | `/login` |
+| Cliente | Sin cuenta: acepta el ingreso por correo, consulta el avance con su código y los 4 últimos dígitos del teléfono, y acepta o rechaza la orden de trabajo. | `/seguimiento` |
+
+## Stack
+
+React 19, TypeScript, Vite, Tailwind CSS v4, React Router 7, TanStack Query 5, React Hook Form y Zod en el frontend. Python 3.12, FastAPI, SQLAlchemy 2 asíncrono, Alembic y PostgreSQL 16 en el backend. GPT-4o con Structured Outputs para el diagnóstico, SMTP (Mailpit en desarrollo), WhatsApp Business Cloud API y WeasyPrint para el PDF.
+
+```
+database/   SQL de la sección 8 (esquema, índices, triggers, vistas y semilla)
+backend/    API FastAPI por capas: routers -> servicios -> repositorios -> modelos; adaptadores de IA, mensajería, almacenamiento y PDF
+frontend/   SPA React: design-system/, features/ por rol, api/ con hooks de TanStack Query
+docs/       decisiones, API y diseño
+```
+
+## Levantar con Docker (recomendado)
+
+Requisitos: Docker Desktop.
+
+```bash
+cp .env.example .env                       # completa las claves (ver abajo)
+docker compose up -d --build               # levanta db, mailpit, api y web
+docker compose exec api python -m app.cli crear-admin --usuario admin --correo admin@servitec.ec
+docker compose exec api python -m app.cli cargar-demo   # opcional, solo con APP_ENV=development
+```
+
+| Servicio | URL |
+|:--|:--|
+| Aplicación | <http://localhost:5173> |
+| API (documentación OpenAPI) | <http://localhost:8000/api/docs> |
+| Correo de desarrollo (Mailpit) | <http://localhost:8025> |
+
+Al iniciar, la API ejecuta `alembic upgrade head`, que crea las 22 tablas, los triggers, las vistas y los datos iniciales. Para comprobarlo:
+
+```bash
+docker compose exec db psql -U diagnostia -d diagnostia -c "SELECT COUNT(*) FROM MAE_TIPOS_DISPOSITIVO;"   # 4
+curl http://localhost:8000/api/v1/salud                                                             # {"api":"ok","bd":"ok"}
+```
+
+### Variables de entorno principales
+
+| Variable | Uso |
+|:--|:--|
+| `POSTGRES_PASSWORD`, `DATABASE_URL` | Conexión a PostgreSQL. Usa la misma clave en ambas. |
+| `JWT_SECRETO` | Firma de las sesiones. Usa 64 caracteres aleatorios (`python -c "import secrets; print(secrets.token_urlsafe(48))"`). |
+| `OPENAI_API_KEY`, `OPENAI_MODEL` | Diagnóstico con GPT-4o (`gpt-4o-2024-08-06`). El modelo se cambia sin tocar código. |
+| `IA_PROVEEDOR` | `openai` (real) o `falso` (respuestas deterministas para pruebas y demostraciones sin clave). |
+| `SMTP_*` | Correo. En desarrollo apunta a Mailpit. |
+| `WHATSAPP_PROVEEDOR` | `consola` (escribe el mensaje en el log) o `meta` (Cloud API con `WHATSAPP_TOKEN` y `WHATSAPP_PHONE_NUMBER_ID`). En Meta deben existir las plantillas `orden_servicio`, `cambio_estado`, `orden_trabajo_enviada` y `aviso_finalizacion`. |
+| `APP_URL_PUBLICA` | Dominio que aparece en los enlaces de los correos y WhatsApp. |
+| `FORWARDED_ALLOW_IPS` | IP del proxy de confianza que indica la IP real del cliente (en Compose, `*`). |
+
+### Producción
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+```
+
+El archivo `docker-compose.prod.yml` construye el frontend y lo sirve con nginx en el puerto 80 (que redirige `/api` a la API), no publica los puertos de la base ni de la API, y omite Mailpit: configura un SMTP real en `.env`. Pon HTTPS delante (por ejemplo, un proxy inverso). En producción las cookies son `Secure`, la documentación OpenAPI se desactiva y `FORWARDED_ALLOW_IPS` debe ser la IP del proxy.
+
+## Credenciales de demostración
+
+`cargar-demo` crea, a través de los servicios:
+- 1 administrador: `admin` / `Admin2026!` (si ya existe, lo reutiliza);
+- 4 técnicos con especialidades variadas: `mruizp`, `dveram`, `ksalazart` con `Tecnico2026!`, y `acastrol` con la contraseña provisional `Temporal2026`;
+- 8 clientes y 10 tickets en todos los estados, con diagnósticos de IA, 2 órdenes con dos versiones (la primera reemplazada) e historial coherente.
+
+Al terminar imprime los códigos de seguimiento y los 4 últimos dígitos del teléfono de cada cliente, para probar el portal.
+
+## Sin Docker
+
+Requisitos: PostgreSQL 16, Python 3.12 con [uv](https://docs.astral.sh/uv/) y Node 22.
+
+```bash
+createdb diagnostia
+cd backend
+uv sync
+export DATABASE_URL=postgresql+psycopg://usuario:clave@localhost:5432/diagnostia ALMACENAMIENTO_RUTA=./storage SMTP_HOST=localhost
+uv run alembic upgrade head              # o psql -f ../database/0X_*.sql en orden
+uv run python -m app.cli crear-admin --usuario admin --correo admin@servitec.ec
+uv run uvicorn app.main:app --reload     # en Windows: uv run python -m app.servidor
+
+cd ../frontend
+npm install
+npm run dev                              # http://localhost:5173, con proxy /api -> http://localhost:8000
+```
+
+## Pruebas y calidad
+
+```bash
+cd backend
+uv run pytest --cov            # unitarias e integración (PostgreSQL real con testcontainers; requiere Docker)
+uv run ruff check app tests && uv run ruff format --check app tests
+uv run mypy app                # modo estricto
+
+cd frontend
+npm test                       # Vitest + Testing Library + MSW
+npm run lint && npx tsc --noEmit
+npx playwright install chromium
+npm run e2e                    # E2E 1 a 8 contra docker compose (usar IA_PROVEEDOR=falso)
+```
+
+Estado al cerrar esta versión: 79 pruebas del backend (94 % de cobertura en servicios), 17 del frontend y los 7 escenarios E2E (flujos 1 a 8, el 7 también en 390 px) en verde, con revisión de accesibilidad axe (WCAG 2.1 AA) en cada pantalla.
+
+Para regenerar los tipos del frontend y la documentación de la API tras cambiar el backend:
+
+```bash
+cd frontend && npm run tipos             # con la API corriendo
+cd backend && uv run python -m scripts.generar_api_md
+```
+
+## Reglas que conviene conocer
+
+- Ninguna reparación avanza sin una orden de trabajo aceptada (RN-13): lo validan el servicio y el trigger `DG012`.
+- Una orden enviada no se edita; para corregirla se crea una versión nueva y la pendiente pasa a "Reemplazada".
+- Si el cliente rechaza la orden, el ticket se cancela y se informa el costo de revisión (`CFG_COSTO_REVISION`, $10,00 por defecto).
+- La orden de trabajo no lleva IVA ni tiene validez tributaria.
+- El portal bloquea 15 minutos tras 5 consultas fallidas en 15 minutos, por IP o por código.
