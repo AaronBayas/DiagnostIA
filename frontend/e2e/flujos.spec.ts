@@ -82,7 +82,7 @@ test("1. el administrador crea un técnico con dos especialidades y copia sus cr
   await dialogo.getByLabel("Nombres").fill("Prueba");
   await dialogo.getByLabel("Primer apellido").fill(`Tec${id}`);
   await dialogo.getByLabel("Segundo apellido").fill("Zeta");
-  await dialogo.getByLabel("Correo").fill(`tec.${id}@servitec.ec`);
+  await dialogo.getByLabel("Correo").fill(`tec.${id}@diagnostia.ec`);
   await dialogo.getByLabel("Laptop").check();
   await dialogo.getByLabel("Monitor").check();
   await expect(dialogo.getByLabel("Usuario generado")).toHaveValue(`ptec${id}z`.toLowerCase());

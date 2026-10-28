@@ -11,7 +11,7 @@ from app.core.config import MINUTOS_SESION_PUBLICA, obtener_configuracion
 from app.core.errores import NoAutenticadoError, PermisoError
 from app.core.seguridad import crear_jwt, leer_jwt, sello_contrasena
 from app.db.sesion import obtener_sesion
-from app.domain.enums import EstadoRegistro, RolUsuario
+from app.domain.enums import CanalNotificacion, EstadoRegistro, RolUsuario
 from app.models import Usuario
 from app.services.avisos import AvisosServicio
 from app.services.contexto import Actor, Adaptadores
@@ -159,8 +159,8 @@ def servicio_tickets(sesion: Sesion, avisos: Avisos) -> TicketsServicio:
 Tickets = Annotated[TicketsServicio, Depends(servicio_tickets)]
 
 
-def servicio_tecnicos(sesion: Sesion, avisos: Avisos) -> TecnicosServicio:
-    return TecnicosServicio(sesion, avisos)
+def servicio_tecnicos(sesion: Sesion, avisos: Avisos, a: AdaptadoresDep) -> TecnicosServicio:
+    return TecnicosServicio(sesion, avisos, a.canales[CanalNotificacion.CORREO])
 
 
 def servicio_ingreso(sesion: Sesion, a: AdaptadoresDep, avisos: Avisos) -> IngresoServicio:

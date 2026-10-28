@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 
 import { useBandeja, useCerrarSesion, useContadorActivos, useMarcarLeida, useUsuarioActual } from "@/api/hooks";
-import { Avatar, BotonIcono, LogoDiagnostia, LogoServitec, cx } from "@/design-system";
+import { Avatar, BotonIcono, LogoDiagnostia, cx } from "@/design-system";
 import { hace } from "@/lib/formato";
 
 import { useTema } from "./proveedores";
@@ -36,7 +36,7 @@ export function AppShell({ rol, subtitulo, menu, titulo }: Props) {
         aria-label="Navegación principal"
       >
         <div className="flex items-center justify-between px-5 pt-5 pb-4">
-          <LogoServitec claro className="h-8" />
+          <LogoDiagnostia variante="negativo" className="h-10" />
           <BotonIcono icono={X} etiqueta="Cerrar menú" tono="barra" className="lg:hidden" onClick={() => setMenuAbierto(false)} />
         </div>
         <div className="mx-4 mb-4 rounded-boton bg-white/8 px-3 py-2.5">
@@ -100,7 +100,7 @@ export function AppShell({ rol, subtitulo, menu, titulo }: Props) {
           <Outlet />
         </main>
         <footer className="px-6 pb-6 text-center text-xs text-tenue">
-          <LogoDiagnostia className="text-xs" /> · Ingeniería de Software, UNEMI
+          DiagnostIA · Ingeniería de Software, UNEMI
         </footer>
       </div>
     </div>

@@ -104,7 +104,7 @@ export default function Seguimiento() {
           <div className="mt-3 flex gap-3 rounded-boton bg-superficie-2 p-4">
             <MessageSquareText size={20} className="mt-0.5 shrink-0 text-acento-texto" aria-hidden />
             <p className="text-base text-titulo">
-              Hola. {cfg.data?.negocio ?? "Servitec"} recibió tu laptop. Tu código de seguimiento es <span className="codigo text-acento-texto">K7M2Q9</span>.
+              Hola. {cfg.data?.negocio ?? "DiagnostIA"} recibió tu laptop. Tu código de seguimiento es <span className="codigo text-acento-texto">K7M2Q9</span>.
             </p>
           </div>
         </Panel>
