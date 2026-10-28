@@ -29,7 +29,7 @@ async def _tecnico_listo(crear_cliente: Any, usuario: str, clave: str) -> httpx.
     return cliente
 
 
-async def test_1_admin_crea_tecnico_con_dos_especialidades(admin: httpx.AsyncClient) -> None:
+async def test_1_admin_crea_tecnico_con_dos_especialidades(admin: httpx.AsyncClient, canales: Any) -> None:
     tipos = {t["nombre"]: t["id"] for t in (await admin.get("/catalogos/tipos-dispositivo")).json()}
     E["tipos"] = tipos
     sugerido = await admin.get(
@@ -43,7 +43,7 @@ async def test_1_admin_crea_tecnico_con_dos_especialidades(admin: httpx.AsyncCli
             "nombres": "Aarón",
             "primer_apellido": "Bayas",
             "segundo_apellido": "Caicedo",
-            "correo": "aaron@servitec.ec",
+            "correo": "aaron@diagnostia.ec",
             "especialidades": [tipos["Laptop"], tipos["Monitor"]],
         },
     )
@@ -54,13 +54,19 @@ async def test_1_admin_crea_tecnico_con_dos_especialidades(admin: httpx.AsyncCli
     assert {e["nombre"] for e in datos["tecnico"]["especialidades"]} == {"Laptop", "Monitor"}
     E["tecnico_id"], E["provisional"] = datos["tecnico"]["id"], datos["contrasena_provisional"]
 
+    # Bienvenida por correo con el usuario y la contrasena provisional
+    assert datos["correo_enviado"] is True
+    destinatario, bienvenida = canales[CanalNotificacion.CORREO].enviados[-1]
+    assert destinatario == "aaron@diagnostia.ec"
+    assert "Usuario: abayasc" in bienvenida.texto and datos["contrasena_provisional"] in bienvenida.texto
+
     repetido = await admin.post(
         "/admin/tecnicos",
         json={
             "nombres": "Alba",
             "primer_apellido": "Bayas",
             "segundo_apellido": "Cruz",
-            "correo": "AARON@servitec.ec",
+            "correo": "AARON@diagnostia.ec",
             "especialidades": [tipos["CPU"]],
         },
     )
@@ -71,18 +77,37 @@ async def test_1_admin_crea_tecnico_con_dos_especialidades(admin: httpx.AsyncCli
             "nombres": "Alba",
             "primer_apellido": "Bayas",
             "segundo_apellido": "Cruz",
-            "correo": "alba@servitec.ec",
+            "correo": "alba@diagnostia.ec",
             "especialidades": [tipos["CPU"], tipos["Impresora"]],
         },
     )
     assert otro.json()["tecnico"]["usuario"] == "abayasc2"
     E["otro_id"], E["otro_clave"] = otro.json()["tecnico"]["id"], otro.json()["contrasena_provisional"]
+    # Si el correo falla, el tecnico se crea igual y el administrador ve las credenciales
+    canales[CanalNotificacion.CORREO].fallar = True
+    try:
+        sin_correo = await admin.post(
+            "/admin/tecnicos",
+            json={
+                "nombres": "Inés",
+                "primer_apellido": "Mena",
+                "segundo_apellido": "Vega",
+                "correo": "ines.mena@diagnostia.ec",
+                "especialidades": [tipos["CPU"]],
+            },
+        )
+    finally:
+        canales[CanalNotificacion.CORREO].fallar = False
+    assert sin_correo.status_code == 201, sin_correo.text
+    assert sin_correo.json()["correo_enviado"] is False
+    assert len(sin_correo.json()["contrasena_provisional"]) == 12
+
     sin_especialidad = await admin.post(
         "/admin/tecnicos",
         json={
             "nombres": "Luis",
             "primer_apellido": "Paz",
-            "correo": "luis@servitec.ec",
+            "correo": "luis@diagnostia.ec",
             "especialidades": [],
         },
     )
@@ -463,7 +488,7 @@ async def test_tecnico_no_ve_tickets_ajenos_ni_rutas_admin(
             json={
                 "nombres": "Rosa",
                 "primer_apellido": "Mora",
-                "correo": "rosa@servitec.ec",
+                "correo": "rosa@diagnostia.ec",
                 "especialidades": [tipos["Laptop"]],
             },
         )

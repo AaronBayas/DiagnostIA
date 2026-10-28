@@ -88,10 +88,10 @@ class CorreoCaptura:
 
 
 TECNICOS = [
-    ("Mateo", "Ruiz", "Paredes", "mateo.ruiz@servitec.ec", ["Laptop", "CPU"]),
-    ("Daniela", "Vera", "Mora", "daniela.vera@servitec.ec", ["Impresora", "Monitor"]),
-    ("Kevin", "Salazar", "Torres", "kevin.salazar@servitec.ec", ["Laptop", "Monitor"]),
-    ("Andrea", "Castro", "León", "andrea.castro@servitec.ec", ["CPU", "Impresora"]),
+    ("Mateo", "Ruiz", "Paredes", "mateo.ruiz@diagnostia.ec", ["Laptop", "CPU"]),
+    ("Daniela", "Vera", "Mora", "daniela.vera@diagnostia.ec", ["Impresora", "Monitor"]),
+    ("Kevin", "Salazar", "Torres", "kevin.salazar@diagnostia.ec", ["Laptop", "Monitor"]),
+    ("Andrea", "Castro", "León", "andrea.castro@diagnostia.ec", ["CPU", "Impresora"]),
 ]
 
 CLIENTES = [
@@ -386,8 +386,8 @@ async def cargar_demo() -> None:
                 Usuario(
                     usr_nombre_usuario="admin",
                     usr_nombres="Administrador",
-                    usr_primer_apellido="Servitec",
-                    usr_correo="admin@servitec.ec",
+                    usr_primer_apellido="DiagnostIA",
+                    usr_correo="admin@diagnostia.ec",
                     usr_hash_contrasena=hashear_contrasena("Admin2026!"),
                     usr_rol=RolUsuario.ADMINISTRADOR,
                     usr_debe_cambiar_contrasena=False,
@@ -417,7 +417,7 @@ def main() -> None:
     admin.add_argument("--usuario", required=True)
     admin.add_argument("--correo", required=True)
     admin.add_argument("--nombres", default="Administrador")
-    admin.add_argument("--apellido", default="Servitec")
+    admin.add_argument("--apellido", default="DiagnostIA")
     admin.add_argument("--contrasena", help="Si se omite, se pide por consola")
     sub.add_parser("cargar-demo", help="Carga datos de demostración (solo desarrollo)")
     args = parser.parse_args()

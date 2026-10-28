@@ -82,6 +82,7 @@ class TecnicoSalida(Dto):
 class TecnicoCreadoSalida(Dto):
     tecnico: TecnicoSalida
     contrasena_provisional: str
+    correo_enviado: bool
 
 
 class EstadoTecnicoEntrada(Dto):

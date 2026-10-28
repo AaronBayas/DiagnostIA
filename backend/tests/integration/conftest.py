@@ -124,7 +124,7 @@ async def crear_cliente(app: Any) -> AsyncIterator[Any]:
 async def admin(crear_cliente: Any, postgres: str) -> httpx.AsyncClient:
     from app.cli import crear_admin
 
-    await crear_admin("admin", "admin@servitec.ec", "Ana", "Paredes", "Admin2026!")
+    await crear_admin("admin", "admin@diagnostia.ec", "Ana", "Paredes", "Admin2026!")
     cliente: httpx.AsyncClient = crear_cliente()
     respuesta = await cliente.post("/auth/login", json={"usuario": "admin", "contrasena": "Admin2026!"})
     assert respuesta.status_code == 200, respuesta.text

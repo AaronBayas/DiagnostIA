@@ -9,5 +9,5 @@ Para completarla:
 
 1. En Figma Make, exporta el proyecto como código.
 2. Copia aquí los archivos exportados.
-3. Si quieres usar el logo original, copia `servitec-logo.png` a `frontend/public/`. Hoy la app usa el SVG de `frontend/src/design-system/Logos.tsx`.
+3. El logo de Servitec del diseño ya no se usa: el sistema se llama DiagnostIA y su logo está en `docs/diseno/logo/` y `frontend/public/logo-diagnostia*.png`.
 4. Compara cada pantalla con el Figma en 390 px y 1440 px, en claro y en oscuro, y anota las diferencias en `docs/decisiones.md`.

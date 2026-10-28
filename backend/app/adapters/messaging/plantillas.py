@@ -1,7 +1,7 @@
-"""Plantillas de mensajes al cliente (patron Template Method, seccion 10.7)."""
+"""Plantillas de mensajes al cliente y al personal (patron Template Method, seccion 10.7)."""
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
@@ -16,6 +16,10 @@ _entorno = Environment(
 )
 
 Seccion = tuple[str, list[tuple[str, str]]]
+
+# Color del boton del correo: violeta para el cliente y azul marino para el personal (seccion 11.2)
+ACENTO_CLIENTE = "#6651A3"
+ACENTO_PERSONAL = "#1F3A5F"
 
 
 @dataclass
@@ -37,10 +41,17 @@ class ContextoMensaje:
     fecha_expiracion: str = ""
     terminos: str = ""
     secciones: list[Seccion] = field(default_factory=list)
+    acento: str = ACENTO_CLIENTE
+    usuario: str = ""
+    contrasena: str = ""
 
     @property
     def url_seguimiento(self) -> str:
         return f"{self.url_publica}/seguimiento?codigo={self.codigo}"
+
+    @property
+    def url_login(self) -> str:
+        return f"{self.url_publica}/login"
 
     @property
     def url_confirmacion(self) -> str:
@@ -180,6 +191,39 @@ PLANTILLAS: dict[TipoNotificacionCliente, PlantillaMensaje] = {
     TipoNotificacionCliente.ORDEN_TRABAJO_ENVIADA: OrdenTrabajoEnviada(),
     TipoNotificacionCliente.AVISO_FINALIZACION: AvisoFinalizacion(),
 }
+
+
+class BienvenidaTecnico(PlantillaMensaje):
+    """Correo al tecnico recien creado con su usuario y su contrasena provisional (RF-04)."""
+
+    def asunto(self, c: ContextoMensaje) -> str:
+        return f"Bienvenido a DiagnostIA · {c.negocio}"
+
+    def texto(self, c: ContextoMensaje) -> str:
+        return (
+            f"Hola {c.nombre}. El administrador de {c.negocio} creó tu cuenta de técnico en DiagnostIA.\n\n"
+            f"Ingresa en {c.url_login} con estas credenciales. Al entrar por primera vez deberás cambiar "
+            "la contraseña provisional por una que solo tú conozcas.\n\n"
+            "Si no esperabas este correo, avisa al administrador del taller."
+        )
+
+    def boton(self, c: ContextoMensaje) -> tuple[str, str] | None:
+        return ("Ingresar a DiagnostIA", c.url_login)
+
+    def secciones(self, c: ContextoMensaje) -> list[Seccion]:
+        return [("Tus credenciales", [("Usuario", c.usuario), ("Contraseña provisional", c.contrasena)])]
+
+    def construir(self, c: ContextoMensaje, canal: CanalNotificacion) -> Mensaje:
+        """El HTML muestra las credenciales en una tabla; el texto plano las lleva en lineas propias."""
+        mensaje = super().construir(c, canal)
+        credenciales = f"Usuario: {c.usuario}\nContraseña provisional: {c.contrasena}"
+        saludo, _, resto = mensaje.texto.partition("\n\n")
+        return replace(mensaje, texto=f"{saludo}\n\n{credenciales}\n\n{resto}")
+
+
+def mensaje_bienvenida_tecnico(c: ContextoMensaje) -> Mensaje:
+    c.acento = ACENTO_PERSONAL
+    return BienvenidaTecnico().construir(c, CanalNotificacion.CORREO)
 
 
 def construir_mensaje(

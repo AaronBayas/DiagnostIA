@@ -27,7 +27,7 @@ class Configuracion(BaseSettings):
     smtp_port: int = 1025
     smtp_usuario: str = ""
     smtp_clave: str = ""
-    smtp_remitente: str = "Servitec <no-responder@servitec.ec>"
+    smtp_remitente: str = "DiagnostIA <no-responder@diagnostia.ec>"
 
     whatsapp_proveedor: Literal["consola", "meta"] = "consola"
     whatsapp_token: str = ""
