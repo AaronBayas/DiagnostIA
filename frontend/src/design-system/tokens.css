@@ -74,6 +74,8 @@
   --dg-acento-texto: #5b47a0;
   --dg-acento-suave: #efebfa;
   --dg-acento-foco: #8975c4;
+  /* Extremo claro del degradado del boton principal del portal (contraste con blanco 4,9:1) */
+  --dg-acento-degradado: #7461c7;
 }
 
 :root[data-tema="oscuro"] {
@@ -141,6 +143,7 @@
   --dg-acento-texto: #b8a9e6;
   --dg-acento-suave: #2a2347;
   --dg-acento-foco: #b8a9e6;
+  --dg-acento-degradado: #6d5bc0;
 }
 
 @theme inline {
@@ -161,6 +164,7 @@
   --color-acento-texto: var(--dg-acento-texto);
   --color-acento-suave: var(--dg-acento-suave);
   --color-acento-foco: var(--dg-acento-foco);
+  --color-acento-degradado: var(--dg-acento-degradado);
   --color-sobre-acento: var(--dg-sobre-acento);
   --color-barra: var(--dg-barra);
   --color-barra-activo: var(--dg-barra-activo);
@@ -222,8 +226,11 @@
   --shadow-boton: var(--dg-sombra-boton);
   --shadow-tarjeta: var(--dg-sombra-tarjeta);
 
+  --container-portal: 100rem;
+
   --breakpoint-sm: 640px;
   --breakpoint-md: 820px;
   --breakpoint-lg: 1024px;
   --breakpoint-xl: 1280px;
+  --breakpoint-2xl: 1440px;
 }

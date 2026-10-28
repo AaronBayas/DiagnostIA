@@ -52,10 +52,14 @@
   }
   /* Etiqueta superior espaciada del panel de marca (login) */
   .eyebrow-marca {
-    font-size: var(--text-h3);
+    font-size: var(--text-sm);
     font-weight: 600;
-    letter-spacing: 0.28em;
+    letter-spacing: 0.16em;
     text-transform: uppercase;
+    @variant 2xl {
+      font-size: var(--text-h3);
+      letter-spacing: 0.28em;
+    }
   }
 
   .eyebrow {
