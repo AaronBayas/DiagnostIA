@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Check, Copy, KeyRound, Pencil, Trash2, UserPlus, Users } from "lucide-react";
+import { Check, Copy, KeyRound, MailCheck, MailWarning, Pencil, Trash2, UserPlus, Users } from "lucide-react";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
@@ -386,8 +386,17 @@ function CredencialesCreadas({ creado, alCerrar }: { creado: TecnicoCreado; alCe
         >
           {copiado ? "Copiado" : "Copiar credenciales"}
         </Boton>
+        {creado.correo_enviado ? (
+          <Alerta tono="exito" icono={MailCheck}>
+            Enviamos un correo de bienvenida con estas credenciales a {creado.tecnico.correo}.
+          </Alerta>
+        ) : (
+          <Alerta tono="advertencia" icono={MailWarning}>
+            No pudimos enviar el correo de bienvenida a {creado.tecnico.correo}. Entrégale estas credenciales personalmente.
+          </Alerta>
+        )}
         <Alerta tono="advertencia" icono={KeyRound}>
-          Esta contraseña se mostrará una sola vez. Al ingresar por primera vez deberá cambiarla.
+          Esta contraseña se mostrará una sola vez en esta pantalla. Al ingresar por primera vez deberá cambiarla.
         </Alerta>
       </div>
     </Modal>

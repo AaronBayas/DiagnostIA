@@ -19,7 +19,7 @@
   <p style="margin:16px 0;font-family:'IBM Plex Mono',Consolas,monospace;font-size:22px;font-weight:600;letter-spacing:0.2em;color:#152033;">{{ c.codigo }}</p>
   {% endif %}
   {% if boton %}
-  <p style="margin:20px 0;"><a href="{{ boton[1] }}" style="display:inline-block;background:#6651A3;color:#FFFFFF;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:8px;">{{ boton[0] }}</a></p>
+  <p style="margin:20px 0;"><a href="{{ boton[1] }}" style="display:inline-block;background:{{ c.acento }};color:#FFFFFF;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:8px;">{{ boton[0] }}</a></p>
   {% endif %}
   {% for titulo, filas in secciones %}
   <h2 style="margin:20px 0 8px;font-size:14px;font-weight:600;color:#152033;text-transform:uppercase;letter-spacing:0.08em;">{{ titulo }}</h2>

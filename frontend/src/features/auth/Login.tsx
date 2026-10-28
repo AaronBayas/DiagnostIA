@@ -8,7 +8,7 @@ import { z } from "zod";
 import { ErrorApi } from "@/api/cliente";
 import { useIniciarSesion } from "@/api/hooks";
 import { inicioDeRol } from "@/app/sesion";
-import { Alerta, Boton, BotonIcono, Campo, Entrada, LogoDiagnostia, LogoServitec } from "@/design-system";
+import { Alerta, Boton, BotonIcono, Campo, Entrada, LogoDiagnostia } from "@/design-system";
 import { cuentaRegresiva } from "@/lib/formato";
 
 const esquema = z.object({
@@ -54,7 +54,7 @@ export default function Login() {
   return (
     <div data-rol="admin" className="grid min-h-screen bg-fondo lg:grid-cols-[1.05fr_1fr]">
       <aside className="hidden flex-col justify-between bg-barra p-12 text-white lg:flex">
-        <LogoServitec claro className="h-10" />
+        <LogoDiagnostia variante="negativo" className="h-14 self-start" />
         <div className="max-w-md">
           <p className="eyebrow text-white/85">Gestión de reparaciones</p>
           <h1 className="mt-3 text-display font-semibold !text-white">Cada reparación, bajo control.</h1>
@@ -67,8 +67,8 @@ export default function Login() {
 
       <main className="flex items-center justify-center px-4 py-10 sm:px-8">
         <div className="w-full max-w-sm">
-          <div className="mb-8 text-titulo lg:hidden">
-            <LogoServitec className="h-9 text-acento" />
+          <div className="mb-8 lg:hidden">
+            <LogoDiagnostia className="h-11" />
           </div>
           <h2 className="text-h1">Iniciar sesión</h2>
           <p className="mt-1 text-base text-suave">Ingresa con el usuario que te asignó el administrador.</p>
@@ -114,9 +114,6 @@ export default function Login() {
             </Link>
           </div>
           {import.meta.env.DEV && <p className="mt-6 text-xs text-tenue">Modo desarrollo: las credenciales de demostración están en el README.</p>}
-          <p className="mt-10 text-xs text-tenue">
-            <LogoDiagnostia />
-          </p>
         </div>
       </main>
     </div>

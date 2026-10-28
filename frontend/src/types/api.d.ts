@@ -380,6 +380,23 @@ export interface paths {
         patch: operations["estado_tecnico_api_v1_admin_tecnicos__usr_id__estado_patch"];
         trace?: never;
     };
+    "/api/v1/admin/tecnicos/{usr_id}/foto": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Foto Tecnico */
+        post: operations["foto_tecnico_api_v1_admin_tecnicos__usr_id__foto_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/tecnicos/{usr_id}/tickets": {
         parameters: {
             query?: never;
@@ -1072,6 +1089,11 @@ export interface components {
              * Format: date-time
              */
             fecha: string;
+        };
+        /** Body_foto_tecnico_api_v1_admin_tecnicos__usr_id__foto_post */
+        Body_foto_tecnico_api_v1_admin_tecnicos__usr_id__foto_post: {
+            /** Archivo */
+            archivo: string;
         };
         /** Body_subir_foto_api_v1_perfil_foto_post */
         Body_subir_foto_api_v1_perfil_foto_post: {
@@ -1889,6 +1911,8 @@ export interface components {
             tecnico: components["schemas"]["TecnicoSalida"];
             /** Contrasena Provisional */
             contrasena_provisional: string;
+            /** Correo Enviado */
+            correo_enviado: boolean;
         };
         /** TecnicoDisponibleSalida */
         TecnicoDisponibleSalida: {
@@ -2761,6 +2785,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["EstadoTecnicoEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TecnicoSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    foto_tecnico_api_v1_admin_tecnicos__usr_id__foto_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                usr_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_foto_tecnico_api_v1_admin_tecnicos__usr_id__foto_post"];
             };
         };
         responses: {

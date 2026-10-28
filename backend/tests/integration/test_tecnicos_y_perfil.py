@@ -29,7 +29,7 @@ async def test_editar_foto_y_eliminar_tecnico(admin: httpx.AsyncClient) -> None:
                 "nombres": "Pedro",
                 "primer_apellido": "Ñauta",
                 "segundo_apellido": "Ortiz",
-                "correo": "pedro@servitec.ec",
+                "correo": "pedro@diagnostia.ec",
                 "especialidades": [tipos["Impresora"]],
             },
         )
@@ -41,7 +41,7 @@ async def test_editar_foto_y_eliminar_tecnico(admin: httpx.AsyncClient) -> None:
             "nombres": "Pedro José",
             "primer_apellido": "Ñauta",
             "segundo_apellido": "Ortiz",
-            "correo": "pedro.nauta@servitec.ec",
+            "correo": "pedro.nauta@diagnostia.ec",
             "especialidades": [tipos["Impresora"], tipos["CPU"]],
         },
     )
@@ -62,7 +62,7 @@ async def test_editar_foto_y_eliminar_tecnico(admin: httpx.AsyncClient) -> None:
             json={
                 "nombres": "X",
                 "primer_apellido": "Y",
-                "correo": "x@servitec.ec",
+                "correo": "x@diagnostia.ec",
                 "especialidades": [tipos["CPU"]],
             },
         )
@@ -81,7 +81,7 @@ async def test_tecnico_con_tickets_no_se_desactiva_ni_pierde_especialidad(admin:
             "nombres": "Aarón",
             "primer_apellido": "Bayas",
             "segundo_apellido": "Caicedo",
-            "correo": "aaron@servitec.ec",
+            "correo": "aaron@diagnostia.ec",
             "especialidades": [tipos["Monitor"]],
         },
     )
@@ -99,7 +99,7 @@ async def test_reasignar_ticket_activo(
             json={
                 "nombres": "Lucía",
                 "primer_apellido": "Paz",
-                "correo": "lucia.paz@servitec.ec",
+                "correo": "lucia.paz@diagnostia.ec",
                 "especialidades": [tipos["Laptop"]],
             },
         )
@@ -112,7 +112,7 @@ async def test_reasignar_ticket_activo(
             json={
                 "nombres": "Mario",
                 "primer_apellido": "Rey",
-                "correo": "mario.rey@servitec.ec",
+                "correo": "mario.rey@diagnostia.ec",
                 "especialidades": [tipos["CPU"]],
             },
         )
@@ -163,12 +163,12 @@ async def test_perfil_y_notificaciones(admin: httpx.AsyncClient) -> None:
             "nombres": "Ana María",
             "primer_apellido": "Paredes",
             "segundo_apellido": None,
-            "correo": "admin@servitec.ec",
+            "correo": "admin@diagnostia.ec",
         },
     )
     assert perfil.status_code == 200 and perfil.json()["nombres"] == "Ana María"
     repetido = await admin.patch(
-        "/perfil", json={"nombres": "Ana", "primer_apellido": "Paredes", "correo": "aaron@servitec.ec"}
+        "/perfil", json={"nombres": "Ana", "primer_apellido": "Paredes", "correo": "aaron@diagnostia.ec"}
     )
     assert repetido.status_code == 409
     foto = await admin.post("/perfil/foto", files={"archivo": ("f.jpg", _jpeg(), "image/jpeg")})

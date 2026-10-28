@@ -80,6 +80,15 @@
   animation: dg-aparecer 200ms ease-out;
 }
 
+/* Logo de DiagnostIA: se muestra la version que contrasta con el tema activo */
+.logo-tema-oscuro,
+:root[data-tema="oscuro"] .logo-tema-claro {
+  display: none;
+}
+:root[data-tema="oscuro"] .logo-tema-oscuro {
+  display: inline-block;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

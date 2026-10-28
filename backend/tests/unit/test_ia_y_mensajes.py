@@ -7,7 +7,12 @@ from PIL import Image
 from app.adapters.ai.prompts import ESQUEMA_RESPUESTA, PromptImagen, PromptRecepcion, fabrica_prompt
 from app.adapters.ai.puerto import ErrorAnalisisIA, ImagenAnalisis, SolicitudAnalisis
 from app.adapters.ai.respuesta import interpretar_respuesta
-from app.adapters.messaging.plantillas import ContextoMensaje, construir_mensaje
+from app.adapters.messaging.plantillas import (
+    ACENTO_PERSONAL,
+    ContextoMensaje,
+    construir_mensaje,
+    mensaje_bienvenida_tecnico,
+)
 from app.adapters.storage.almacenamiento import detectar_tipo
 from app.domain.enums import CanalNotificacion, TipoAnalisisIA, TipoNotificacionCliente
 from app.schemas.paneles import LineaPublica
@@ -87,7 +92,7 @@ class TestRespuesta:
 class TestPlantillas:
     def _contexto(self) -> ContextoMensaje:
         return ContextoMensaje(
-            negocio="Servitec",
+            negocio="DiagnostIA",
             nombre="María",
             url_publica="https://taller.ec",
             direccion="Av. República 412",
@@ -138,6 +143,16 @@ class TestPlantillas:
             "pasó a: Pruebas"
             in construir_mensaje(TipoNotificacionCliente.CAMBIO_ESTADO, CanalNotificacion.WHATSAPP, c).texto
         )
+
+    def test_bienvenida_tecnico_lleva_credenciales_y_enlace(self) -> None:
+        c = self._contexto()
+        c.codigo, c.usuario, c.contrasena = "", "abayasc", "Kx7mP2qR9tWz"
+        m = mensaje_bienvenida_tecnico(c)
+        assert "Usuario: abayasc" in m.texto and "Contraseña provisional: Kx7mP2qR9tWz" in m.texto
+        assert "https://taller.ec/login" in m.texto
+        assert m.texto.index("Contraseña provisional") < m.texto.index("\n--\n")
+        assert m.html and "abayasc" in m.html and "Kx7mP2qR9tWz" in m.html
+        assert "Ingresar a DiagnostIA" in m.html and ACENTO_PERSONAL in m.html
 
 
 def test_firma_de_archivos() -> None:
