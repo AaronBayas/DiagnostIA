@@ -4,7 +4,7 @@ import { Link, useNavigate } from "react-router";
 
 import { useConfiguracionPublica, useSalirPortal } from "@/api/hooks";
 import { useTema } from "@/app/proveedores";
-import { BotonIcono, LogoDiagnostia, LogoServitec } from "@/design-system";
+import { BotonIcono, LogoDiagnostia } from "@/design-system";
 
 export function enlaceWhatsApp(numero: string, codigo?: string): string {
   const texto = codigo ? `Hola, consulto por mi reparación ${codigo}` : "Hola, tengo una consulta sobre mi reparación";
@@ -44,14 +44,14 @@ export function PublicoLayout({ titulo, children, conSalida }: { titulo: string;
   const cfg = useConfiguracionPublica();
   const { tema, alternar } = useTema();
   useEffect(() => {
-    document.title = `${titulo} · ${cfg.data?.negocio ?? "Servitec"}`;
+    document.title = `${titulo} · ${cfg.data?.negocio ?? "DiagnostIA"}`;
   }, [titulo, cfg.data?.negocio]);
   return (
     <div data-rol="cliente" className="flex min-h-screen flex-col bg-fondo">
       <header className="border-b border-borde bg-superficie">
         <div className="mx-auto flex h-16 max-w-5xl items-center justify-between gap-3 px-4">
           <Link to="/seguimiento" className="flex items-center gap-3 text-titulo">
-            <LogoServitec className="h-8 text-[var(--dg-titulo)]" />
+            <LogoDiagnostia className="h-9" />
             <span className="hidden border-l border-borde pl-3 text-sm text-suave sm:inline">Seguimiento de reparación</span>
           </Link>
           <div className="flex items-center gap-1">
@@ -66,7 +66,7 @@ export function PublicoLayout({ titulo, children, conSalida }: { titulo: string;
       <footer className="border-t border-borde bg-superficie">
         <div className="mx-auto flex max-w-5xl flex-col gap-3 px-4 py-6 text-sm text-suave sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <p className="font-medium text-titulo">{cfg.data?.negocio ?? "Servitec"}</p>
+            <p className="font-medium text-titulo">{cfg.data?.negocio ?? "DiagnostIA"}</p>
             <p>
               {cfg.data?.direccion} · Teléfono {cfg.data?.telefono}
             </p>
@@ -81,7 +81,7 @@ export function PublicoLayout({ titulo, children, conSalida }: { titulo: string;
           </div>
         </div>
         <p className="mx-auto max-w-5xl px-4 pb-6 text-xs text-tenue">
-          <LogoDiagnostia /> · Ingeniería de software: Aaron Bayas Caicedo y Jostin Chalan Mora, UNEMI
+          DiagnostIA · Ingeniería de software: Aaron Bayas Caicedo y Jostin Chalan Mora, UNEMI
         </p>
       </footer>
     </div>

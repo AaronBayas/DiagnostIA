@@ -49,6 +49,13 @@
   --dg-sombra-panel: 0 1px 2px rgb(16 24 40 / 0.04);
   --dg-sombra-dialogo: 0 24px 48px rgb(16 24 40 / 0.18);
   --dg-sombra-boton: 0 6px 16px color-mix(in srgb, var(--dg-acento) 14%, transparent);
+  --dg-sombra-tarjeta: 0 16px 40px rgb(16 24 40 / 0.08);
+
+  /* Marca DiagnostIA (logo): cian y panel azul marino del login. El panel es oscuro en ambos temas. */
+  --dg-marca-cian: #2ec5e3;
+  --dg-marca-cian-texto: #0b7792;
+  --dg-marca-panel: #18396a;
+  --dg-marca-panel-2: #0f2547;
 }
 
 [data-rol="tecnico"] {
@@ -103,6 +110,8 @@
   --dg-sombra-panel: none;
   --dg-sombra-dialogo: none;
   --dg-sombra-boton: none;
+  --dg-sombra-tarjeta: none;
+  --dg-marca-cian-texto: #5fd0e6;
 }
 
 :root[data-tema="oscuro"],
@@ -175,7 +184,16 @@
   --color-listo-fondo: var(--dg-listo-fondo);
   --color-cancelado: var(--dg-cancelado);
   --color-cancelado-fondo: var(--dg-cancelado-fondo);
+  --color-cian: var(--dg-marca-cian);
+  --color-cian-texto: var(--dg-marca-cian-texto);
+  --color-panel-marca: var(--dg-marca-panel);
+  --color-panel-marca-2: var(--dg-marca-panel-2);
 
+  --text-portada: 3.75rem;
+  --text-portada--line-height: 1.08;
+  --text-portada--letter-spacing: -0.02em;
+  --text-titulo-tarjeta: 2.125rem;
+  --text-titulo-tarjeta--line-height: 1.2;
   --text-display: 2.5rem;
   --text-display--line-height: 1.1;
   --text-display--letter-spacing: -0.02em;
@@ -202,6 +220,7 @@
   --shadow-panel: var(--dg-sombra-panel);
   --shadow-dialogo: var(--dg-sombra-dialogo);
   --shadow-boton: var(--dg-sombra-boton);
+  --shadow-tarjeta: var(--dg-sombra-tarjeta);
 
   --breakpoint-sm: 640px;
   --breakpoint-md: 820px;
