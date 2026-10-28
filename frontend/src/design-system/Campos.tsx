@@ -27,11 +27,13 @@ type CampoProps = {
   error?: string;
   opcional?: boolean;
   className?: string;
+  /** "lg" agranda la etiqueta para formularios destacados, como el inicio de sesion. */
+  tamano?: "md" | "lg";
   children: ReactElement<Record<string, unknown>>;
 };
 
 /** Etiqueta, control, ayuda y error, enlazados por id y aria-describedby. */
-export function Campo({ etiqueta, ayuda, error, opcional, className, children }: CampoProps) {
+export function Campo({ etiqueta, ayuda, error, opcional, className, tamano = "md", children }: CampoProps) {
   const id = useId();
   const idAyuda = `${id}-ayuda`;
   const idError = `${id}-error`;
@@ -40,8 +42,11 @@ export function Campo({ etiqueta, ayuda, error, opcional, className, children }:
     ? cloneElement(children, { id, "aria-describedby": describe, "aria-invalid": error ? true : undefined })
     : children;
   return (
-    <div className={cx("flex flex-col gap-1.5", className)}>
-      <label htmlFor={id} className="text-sm font-medium text-titulo">
+    <div className={cx("flex flex-col", tamano === "lg" ? "gap-2" : "gap-1.5", className)}>
+      <label
+        htmlFor={id}
+        className={cx("text-titulo", tamano === "lg" ? "text-h3 font-semibold" : "text-sm font-medium")}
+      >
         {etiqueta}
         {opcional && <span className="font-normal text-suave"> (opcional)</span>}
       </label>

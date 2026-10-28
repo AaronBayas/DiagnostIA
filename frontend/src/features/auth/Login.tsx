@@ -56,22 +56,23 @@ export default function Login() {
   const motivo = MOTIVOS[parametros.get("motivo") ?? ""];
 
   return (
-    <div data-rol="admin" className="grid min-h-screen bg-fondo lg:grid-cols-[1.05fr_1fr]">
+    <div data-rol="admin" className="grid min-h-screen bg-fondo lg:grid-cols-[1.1fr_1fr]">
       <PanelMarca />
 
-      <main className="flex items-center justify-center px-4 py-10 sm:px-8">
-        <div className="w-full max-w-xl">
+      <main className="relative flex items-center justify-center overflow-hidden px-4 py-10 sm:px-8">
+        <CirculosFondo />
+        <div className="relative w-full max-w-2xl">
           <div className="mb-8 lg:hidden">
             <LogoDiagnostia className="h-11" />
           </div>
-          <div className="rounded-dialogo border border-borde bg-superficie p-6 shadow-tarjeta sm:p-10">
-            <h2 className="text-h1 font-bold sm:text-titulo-tarjeta">Bienvenido de nuevo</h2>
-            <p className="mt-2 text-h3 text-suave">
+          <div className="rounded-dialogo border border-borde bg-superficie p-6 shadow-tarjeta sm:p-12">
+            <h2 className="text-h1 font-bold sm:text-display">Bienvenido de nuevo</h2>
+            <p className="mt-2 text-h2 font-normal text-suave">
               Ingresa con las credenciales asignadas por el administrador.
             </p>
 
             <form onSubmit={enviar} noValidate className="mt-8 flex flex-col gap-5">
-              <Campo etiqueta="Usuario" error={errors.usuario?.message}>
+              <Campo tamano="lg" etiqueta="Usuario" error={errors.usuario?.message}>
                 <Entrada
                   tamano="lg"
                   placeholder="Ingresa tu usuario"
@@ -81,7 +82,7 @@ export default function Login() {
                   {...formulario.register("usuario")}
                 />
               </Campo>
-              <Campo etiqueta="Contraseña" error={errors.contrasena?.message}>
+              <Campo tamano="lg" etiqueta="Contraseña" error={errors.contrasena?.message}>
                 <Entrada
                   tamano="lg"
                   placeholder="Ingresa tu contraseña"
@@ -150,37 +151,35 @@ function PanelMarca() {
   return (
     <aside className="relative hidden overflow-hidden bg-linear-to-br from-panel-marca to-panel-marca-2 text-white lg:flex">
       <Decoracion />
-      <div className="relative flex w-full flex-col p-12 xl:px-24 xl:py-16">
-        <LogoDiagnostia variante="negativo" className="h-20 self-start xl:h-24" />
-        <div className="my-auto max-w-xl py-12">
-          <p className="eyebrow-marca text-cian">Gestión inteligente de reparaciones</p>
-          <h1 className="mt-5 text-portada font-bold !text-white">
-            Cada reparación,
-            <br />
-            bajo control.
-          </h1>
-          <ul className="mt-12 grid max-w-lg grid-cols-3 divide-x divide-white/20">
-            {CARACTERISTICAS.map(({ icono: Icono, texto }) => (
-              <li key={texto} className="px-6 first:pl-0 last:pr-0">
-                <Icono size={36} strokeWidth={1.5} className="text-cian" aria-hidden />
-                <p className="mt-4 text-base font-medium text-white">{texto}</p>
-              </li>
-            ))}
-          </ul>
-        </div>
+      <div className="relative flex w-full flex-col justify-center px-12 pt-16 pb-48 xl:px-24">
+        <LogoDiagnostia variante="negativo" className="h-20 self-start xl:h-28" />
+        <p className="eyebrow-marca mt-16 text-cian">Gestión inteligente de reparaciones</p>
+        <h1 className="mt-6 text-portada font-bold !text-white">
+          Cada reparación,
+          <br />
+          bajo control.
+        </h1>
+        <ul className="mt-14 grid max-w-2xl grid-cols-3 divide-x divide-white/25">
+          {CARACTERISTICAS.map(({ icono: Icono, texto }) => (
+            <li key={texto} className="px-8 first:pl-0 last:pr-0 xl:px-12">
+              <Icono size={52} strokeWidth={1.75} className="text-cian" aria-hidden />
+              <p className="mt-5 text-h2 font-normal text-white">{texto}</p>
+            </li>
+          ))}
+        </ul>
       </div>
     </aside>
   );
 }
 
-/** Circulos y trazos de circuito; puramente decorativos. */
+/** Circulos y trazos de circuito del panel de marca; puramente decorativos. */
 function Decoracion() {
   return (
     <div className="pointer-events-none absolute inset-0" aria-hidden>
       <div className="absolute -top-28 -left-28 size-72 rounded-full bg-white/5" />
       <svg
         viewBox="0 0 300 220"
-        className="absolute top-0 right-0 w-80 text-cian/50"
+        className="absolute top-0 right-0 w-80 text-cian/80"
         fill="none"
         stroke="currentColor"
         strokeWidth="1.5"
@@ -192,28 +191,37 @@ function Decoracion() {
         <path d="M300 58 H256 L214 100 V146 L184 176" />
         <circle cx="179" cy="181" r="6" />
         <path d="M268 0 L230 38 H196" />
-        <circle cx="190" cy="38" r="4" />
+        <circle cx="190" cy="38" r="5" />
       </svg>
       <svg
-        viewBox="0 0 260 220"
-        className="absolute bottom-0 left-0 w-64 text-cian/40"
+        viewBox="0 0 300 180"
+        className="absolute bottom-4 left-0 w-80 text-cian/80"
         fill="none"
         stroke="currentColor"
         strokeWidth="1.5"
         strokeLinecap="round"
         strokeLinejoin="round"
       >
-        {/* Las lineas dejan libre la franja del pie (y 115-175) */}
-        <path d="M0 30 H74" />
-        <circle cx="80" cy="30" r="5" />
-        <path d="M0 62 H96" />
-        <circle cx="102" cy="62" r="6" />
-        <path d="M0 96 H46 L64 80 H130" />
-        <circle cx="136" cy="80" r="4" />
-        <path d="M0 184 H64 L88 206 H160" />
-        <circle cx="166" cy="206" r="5" />
+        <path d="M0 4 H48 L132 88 H232" />
+        <circle cx="238" cy="88" r="6" fill="currentColor" stroke="none" />
+        <path d="M0 50 H54 L120 116 H286" />
+        <circle cx="292" cy="116" r="6" fill="currentColor" stroke="none" />
+        <path d="M0 76 H36 L128 168 H200" />
+        <circle cx="206" cy="168" r="5" />
+        <path d="M70 46 H108" />
+        <circle cx="114" cy="46" r="5" />
       </svg>
       <div className="absolute -right-32 -bottom-32 size-96 rounded-full border border-cian/40 bg-[radial-gradient(circle_at_30%_30%,var(--dg-marca-cian),transparent_65%)] opacity-50 shadow-[0_0_80px_var(--dg-marca-cian)]" />
+    </div>
+  );
+}
+
+/** Circulos suaves en las esquinas del lado del formulario; decorativos. */
+function CirculosFondo() {
+  return (
+    <div className="pointer-events-none absolute inset-0" aria-hidden>
+      <div className="absolute -top-40 -right-40 size-96 rounded-full bg-acento-suave" />
+      <div className="absolute -right-24 -bottom-24 size-72 rounded-full bg-acento-suave" />
     </div>
   );
 }
