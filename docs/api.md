@@ -153,7 +153,7 @@ Los métodos que modifican datos exigen la cabecera `X-Requested-With: DiagnostI
 - **RolUsuario**: string
 - **SeguimientoSalida**: `codigo`, `nombre_cliente`, `estado`, `equipo`, `etapas`, `orden_pendiente`, `historial_ordenes`, `version_aceptada`, `cancelacion`, `consultado`
 - **SolicitudIAEntrada**: `tipo`, `imagenes`
-- **TecnicoCreadoSalida**: `tecnico`, `contrasena_provisional`
+- **TecnicoCreadoSalida**: `tecnico`, `contrasena_provisional`, `correo_enviado`
 - **TecnicoDisponibleSalida**: `id`, `nombre`, `tickets_activos`, `es_usted`
 - **TecnicoEntrada**: `nombres`, `primer_apellido`, `segundo_apellido`, `correo`, `especialidades`
 - **TecnicoSalida**: `id`, `usuario`, `nombres`, `primer_apellido`, `segundo_apellido`, `nombre_completo`, `correo`, `foto_url`, `especialidades`, `tickets_activos`, `estado`

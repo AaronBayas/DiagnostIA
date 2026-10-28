@@ -2,8 +2,11 @@
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.adapters.messaging.plantillas import mensaje_bienvenida_tecnico
+from app.adapters.messaging.puerto import CanalMensajes, ErrorEnvio
 from app.adapters.storage.almacenamiento import Almacenamiento, preparar_imagen
 from app.core.errores import NoEncontradoError, ReglaNegocioError
+from app.core.registro import obtener_logger
 from app.core.seguridad import generar_contrasena_provisional, hashear_contrasena
 from app.domain.enums import EstadoRegistro, RolUsuario, TipoNotificacionUsuario
 from app.domain.estado_ticket import ESTADOS_FINALES
@@ -19,16 +22,21 @@ from app.schemas.auth import (
     TecnicoSalida,
 )
 from app.schemas.tickets import TicketFila
-from app.services.avisos import AvisosServicio
+from app.services.avisos import AvisosServicio, contexto_base
 from app.services.contexto import Actor
 from app.services.mapeo import ticket_fila, tipo_salida, url_foto_usuario
 
 LIMITE_TICKETS_TECNICO = 200
+_log = obtener_logger("tecnicos")
 
 
 class TecnicosServicio:
-    def __init__(self, sesion: AsyncSession, avisos: AvisosServicio) -> None:
+    def __init__(
+        self, sesion: AsyncSession, avisos: AvisosServicio, correo: CanalMensajes | None = None
+    ) -> None:
+        """`correo` envia la bienvenida al tecnico nuevo; sin canal (datos de demostracion) no se envia."""
         self.s = sesion
+        self.correo = correo
         self.usuarios = UsuariosRepositorio(sesion)
         self.catalogos = CatalogosRepositorio(sesion)
         self.tickets = TicketsRepositorio(sesion)
@@ -99,7 +107,26 @@ class TecnicosServicio:
             )
         )
         await self.usuarios.reemplazar_especialidades(tecnico.usr_id, especialidades)
-        return TecnicoCreadoSalida(tecnico=await self._salida(tecnico, 0), contrasena_provisional=provisional)
+        return TecnicoCreadoSalida(
+            tecnico=await self._salida(tecnico, 0),
+            contrasena_provisional=provisional,
+            correo_enviado=await self._enviar_bienvenida(tecnico, provisional),
+        )
+
+    async def _enviar_bienvenida(self, tecnico: Usuario, provisional: str) -> bool:
+        """La contrasena provisional existe en claro solo en esta peticion, asi que el correo sale aqui
+        y no por la cola. Si falla, el tecnico se crea igual y el administrador entrega las credenciales."""
+        if self.correo is None:
+            return False
+        cfg = await self.catalogos.configuracion()
+        contexto = contexto_base(cfg, self.avisos.cfg_app.app_url_publica, tecnico.usr_nombres)
+        contexto.usuario, contexto.contrasena = tecnico.usr_nombre_usuario, provisional
+        try:
+            await self.correo.enviar(tecnico.usr_correo, mensaje_bienvenida_tecnico(contexto))
+        except ErrorEnvio as error:
+            _log.warning("No se envió la bienvenida al técnico %s: %s", tecnico.usr_id, error)
+            return False
+        return True
 
     async def _tecnico(self, usr_id: int) -> Usuario:
         tecnico = await self.usuarios.por_id(usr_id)

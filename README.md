@@ -4,7 +4,7 @@ Aplicativo web para la gestión y seguimiento de reparaciones de equipos electr�
 
 Universidad Estatal de Milagro (UNEMI), Ingeniería de Software. Estudio de caso práctico.
 Autores: Aaron Alejandro Bayas Caicedo y Jostin Fernando Chalan Mora. Tutora: Ing. Paulina Sofía Valle Oñate.
-Negocio de ejemplo: **Servitec**, Centro Servicio Norte.
+Sistema de ejemplo: **DiagnostIA**, Centro Servicio Norte. El nombre que ven los clientes sale de `MAE_CONFIGURACION_TALLER`.
 
 La especificación completa (fuente de verdad) está en [docs/DiagnostIA_Especificacion.md](docs/DiagnostIA_Especificacion.md). Las decisiones técnicas tomadas al construirlo están en [docs/decisiones.md](docs/decisiones.md) y la API en [docs/api.md](docs/api.md).
 
@@ -34,7 +34,7 @@ Requisitos: Docker Desktop.
 ```bash
 cp .env.example .env                       # completa las claves (ver abajo)
 docker compose up -d --build               # levanta db, mailpit, api y web
-docker compose exec api python -m app.cli crear-admin --usuario admin --correo admin@servitec.ec
+docker compose exec api python -m app.cli crear-admin --usuario admin --correo admin@diagnostia.ec
 docker compose exec api python -m app.cli cargar-demo   # opcional, solo con APP_ENV=development
 ```
 
@@ -91,7 +91,7 @@ cd backend
 uv sync
 export DATABASE_URL=postgresql+psycopg://usuario:clave@localhost:5432/diagnostia ALMACENAMIENTO_RUTA=./storage SMTP_HOST=localhost
 uv run alembic upgrade head              # o psql -f ../database/0X_*.sql en orden
-uv run python -m app.cli crear-admin --usuario admin --correo admin@servitec.ec
+uv run python -m app.cli crear-admin --usuario admin --correo admin@diagnostia.ec
 uv run uvicorn app.main:app --reload     # en Windows: uv run python -m app.servidor
 
 cd ../frontend
