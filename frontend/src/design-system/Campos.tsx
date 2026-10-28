@@ -27,11 +27,13 @@ type CampoProps = {
   error?: string;
   opcional?: boolean;
   className?: string;
+  /** "lg" agranda la etiqueta para formularios destacados, como el inicio de sesion. */
+  tamano?: "md" | "lg";
   children: ReactElement<Record<string, unknown>>;
 };
 
 /** Etiqueta, control, ayuda y error, enlazados por id y aria-describedby. */
-export function Campo({ etiqueta, ayuda, error, opcional, className, children }: CampoProps) {
+export function Campo({ etiqueta, ayuda, error, opcional, className, tamano = "md", children }: CampoProps) {
   const id = useId();
   const idAyuda = `${id}-ayuda`;
   const idError = `${id}-error`;
@@ -40,8 +42,11 @@ export function Campo({ etiqueta, ayuda, error, opcional, className, children }:
     ? cloneElement(children, { id, "aria-describedby": describe, "aria-invalid": error ? true : undefined })
     : children;
   return (
-    <div className={cx("flex flex-col gap-1.5", className)}>
-      <label htmlFor={id} className="text-sm font-medium text-titulo">
+    <div className={cx("flex flex-col", tamano === "lg" ? "gap-2" : "gap-1.5", className)}>
+      <label
+        htmlFor={id}
+        className={cx("text-titulo", tamano === "lg" ? "text-h3 font-semibold" : "text-sm font-medium")}
+      >
         {etiqueta}
         {opcional && <span className="font-normal text-suave"> (opcional)</span>}
       </label>
@@ -60,30 +65,37 @@ export function Campo({ etiqueta, ayuda, error, opcional, className, children }:
   );
 }
 
-type EntradaProps = InputHTMLAttributes<HTMLInputElement> & { prefijo?: ReactNode; icono?: ReactNode; sufijo?: ReactNode };
+type EntradaProps = InputHTMLAttributes<HTMLInputElement> & {
+  prefijo?: ReactNode;
+  icono?: ReactNode;
+  sufijo?: ReactNode;
+  /** "lg" (48 px) para formularios destacados, como el inicio de sesion. */
+  tamano?: "md" | "lg";
+};
 
 export const Entrada = forwardRef<HTMLInputElement, EntradaProps>(function Entrada(
-  { className, prefijo, icono, sufijo, ...resto },
+  { className, prefijo, icono, sufijo, tamano = "md", ...resto },
   ref,
 ) {
   const invalido = resto["aria-invalid"];
+  const grande = tamano === "lg";
   return (
     <div className="relative flex items-center">
-      {icono && <span className="pointer-events-none absolute left-3 text-tenue">{icono}</span>}
+      {icono && <span className={cx("pointer-events-none absolute text-tenue", grande ? "left-4" : "left-3")}>{icono}</span>}
       {prefijo && <span className="pointer-events-none absolute left-3 text-suave tabular">{prefijo}</span>}
       <input
         ref={ref}
         className={cx(
           BASE_CONTROL,
-          "h-10 px-3",
-          Boolean(icono || prefijo) && "pl-9",
-          Boolean(sufijo) && "pr-11",
+          grande ? "h-12 px-4 text-h3" : "h-10 px-3",
+          Boolean(icono || prefijo) && (grande ? "pl-12" : "pl-9"),
+          Boolean(sufijo) && (grande ? "pr-12" : "pr-11"),
           invalido && "border-peligro",
           className,
         )}
         {...resto}
       />
-      {sufijo && <span className="absolute right-1">{sufijo}</span>}
+      {sufijo && <span className={cx("absolute", grande ? "right-2" : "right-1")}>{sufijo}</span>}
     </div>
   );
 });
