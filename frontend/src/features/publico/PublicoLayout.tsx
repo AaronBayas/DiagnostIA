@@ -4,10 +4,12 @@ import { Link, useNavigate } from "react-router";
 
 import { useConfiguracionPublica, useSalirPortal } from "@/api/hooks";
 import { useTema } from "@/app/proveedores";
-import { BotonIcono, LogoDiagnostia, LogoServitec } from "@/design-system";
+import { BotonIcono, LogoDiagnostia, cx } from "@/design-system";
 
 export function enlaceWhatsApp(numero: string, codigo?: string): string {
-  const texto = codigo ? `Hola, consulto por mi reparación ${codigo}` : "Hola, tengo una consulta sobre mi reparación";
+  const texto = codigo
+    ? `Hola, consulto por mi reparación ${codigo}`
+    : "Hola, tengo una consulta sobre mi reparación";
   return `https://wa.me/${numero}?text=${encodeURIComponent(texto)}`;
 }
 
@@ -40,49 +42,71 @@ export function BotonOtroCodigo({ bloque }: { bloque?: boolean }) {
   );
 }
 
-export function PublicoLayout({ titulo, children, conSalida }: { titulo: string; children: ReactNode; conSalida?: boolean }) {
+type PropsLayout = {
+  titulo: string;
+  children: ReactNode;
+  conSalida?: boolean;
+  /** Franja de portada a todo el ancho, entre el encabezado y el contenido. */
+  portada?: ReactNode;
+  /** Contenedor ancho (pantalla de consulta) en lugar del estandar de lectura. */
+  amplio?: boolean;
+};
+
+export function PublicoLayout({ titulo, children, conSalida, portada, amplio }: PropsLayout) {
   const cfg = useConfiguracionPublica();
   const { tema, alternar } = useTema();
   useEffect(() => {
-    document.title = `${titulo} · ${cfg.data?.negocio ?? "Servitec"}`;
+    document.title = `${titulo} · ${cfg.data?.negocio ?? "DiagnostIA"}`;
   }, [titulo, cfg.data?.negocio]);
+  const ancho = amplio ? "max-w-portal" : "max-w-5xl";
   return (
     <div data-rol="cliente" className="flex min-h-screen flex-col bg-fondo">
       <header className="border-b border-borde bg-superficie">
-        <div className="mx-auto flex h-16 max-w-5xl items-center justify-between gap-3 px-4">
-          <Link to="/seguimiento" className="flex items-center gap-3 text-titulo">
-            <LogoServitec className="h-8 text-[var(--dg-titulo)]" />
-            <span className="hidden border-l border-borde pl-3 text-sm text-suave sm:inline">Seguimiento de reparación</span>
+        <div className={cx("mx-auto flex h-16 items-center justify-between gap-3 px-4 sm:px-8", ancho)}>
+          <Link to="/seguimiento" className="flex items-center gap-4 text-titulo">
+            <LogoDiagnostia className="h-10" />
+            <span className="hidden border-l border-borde pl-4 text-base text-suave sm:inline">
+              Seguimiento de reparación
+            </span>
           </Link>
           <div className="flex items-center gap-1">
-            {conSalida && <span className="hidden sm:block"><BotonOtroCodigo /></span>}
+            {conSalida && (
+              <span className="hidden sm:block">
+                <BotonOtroCodigo />
+              </span>
+            )}
             <BotonIcono icono={tema === "oscuro" ? Sun : Moon} etiqueta="Cambiar tema" onClick={alternar} />
           </div>
         </div>
       </header>
-      <main id="contenido" className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:py-10">
+      {portada}
+      <main id="contenido" className={cx("mx-auto w-full flex-1 px-4 py-6 sm:px-8 sm:py-10", ancho)}>
         {children}
       </main>
       <footer className="border-t border-borde bg-superficie">
-        <div className="mx-auto flex max-w-5xl flex-col gap-3 px-4 py-6 text-sm text-suave sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="font-medium text-titulo">{cfg.data?.negocio ?? "Servitec"}</p>
-            <p>
-              {cfg.data?.direccion} · Teléfono {cfg.data?.telefono}
+        <div
+          className={cx(
+            "mx-auto flex flex-col gap-3 px-4 py-6 text-sm text-suave sm:px-8 md:flex-row md:items-center md:justify-between",
+            ancho,
+          )}
+        >
+          <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-4">
+            <p className="text-h3 font-bold text-titulo">
+              Diagnost<span className="text-cian-texto">IA</span>
+            </p>
+            <p className="sm:border-l sm:border-borde sm:pl-4">
+              Ingenieros de software: Aaron Bayas Caicedo y Jostin Chalan Mora, UNEMI
             </p>
           </div>
-          <div className="flex flex-wrap gap-x-4 gap-y-2">
+          <nav aria-label="Enlaces del portal" className="flex flex-wrap gap-x-6 gap-y-2">
             <Link to="/terminos" className="hover:text-titulo hover:underline">
               Términos y condiciones
             </Link>
             <Link to="/login" className="hover:text-titulo hover:underline">
               Acceso del personal
             </Link>
-          </div>
+          </nav>
         </div>
-        <p className="mx-auto max-w-5xl px-4 pb-6 text-xs text-tenue">
-          <LogoDiagnostia /> · Ingeniería de software: Aaron Bayas Caicedo y Jostin Chalan Mora, UNEMI
-        </p>
       </footer>
     </div>
   );
