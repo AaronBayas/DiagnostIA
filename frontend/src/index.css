@@ -50,6 +50,14 @@
   .tabular {
     font-variant-numeric: tabular-nums;
   }
+  /* Etiqueta superior espaciada del panel de marca (login) */
+  .eyebrow-marca {
+    font-size: var(--text-xs);
+    font-weight: 600;
+    letter-spacing: 0.28em;
+    text-transform: uppercase;
+  }
+
   .eyebrow {
     font-size: var(--text-xs);
     font-weight: 600;
