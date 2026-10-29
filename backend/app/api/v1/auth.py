@@ -5,7 +5,9 @@ from fastapi.responses import Response as RespuestaBinaria
 
 from app.api.deps import (
     COOKIE_RENOVACION,
+    Acceso,
     AdaptadoresDep,
+    OrigenPeticion,
     Personal,
     PersonalPendiente,
     Sesion,
@@ -17,7 +19,16 @@ from app.core.config import MAX_BYTES_FOTO
 from app.core.errores import NoEncontradoError
 from app.models import Usuario
 from app.repositories.catalogos import CatalogosRepositorio
-from app.schemas.auth import CambioContrasenaEntrada, LoginEntrada, PerfilEntrada, UsuarioActualSalida
+from app.schemas.auth import (
+    CambioContrasenaEntrada,
+    LoginEntrada,
+    PerfilEntrada,
+    RecuperacionSalida,
+    RestablecerContrasenaEntrada,
+    SolicitudRecuperacionEntrada,
+    TokenRecuperacionEntrada,
+    UsuarioActualSalida,
+)
 from app.schemas.comun import MarcaSalida, Ok, TipoSalida
 from app.schemas.tickets import BandejaSalida
 from app.services.auth import AuthServicio
@@ -27,11 +38,36 @@ router = APIRouter(tags=["acceso"])
 
 
 @router.post("/auth/login", response_model=UsuarioActualSalida)
-async def iniciar_sesion(entrada: LoginEntrada, respuesta: Response, sesion: Sesion) -> UsuarioActualSalida:
-    servicio = AuthServicio(sesion)
-    usuario = await servicio.iniciar_sesion(entrada.usuario, entrada.contrasena)
+async def iniciar_sesion(
+    entrada: LoginEntrada, respuesta: Response, servicio: Acceso, origen: OrigenPeticion
+) -> UsuarioActualSalida:
+    usuario = await servicio.iniciar_sesion(entrada.usuario, entrada.contrasena, origen)
     emitir_sesion(respuesta, usuario)
     return await servicio.usuario_actual(usuario)
+
+
+@router.post("/auth/recuperar", response_model=Ok)
+async def solicitar_recuperacion(
+    entrada: SolicitudRecuperacionEntrada, servicio: Acceso, origen: OrigenPeticion
+) -> Ok:
+    """Responde lo mismo exista o no la cuenta; si existe y esta activa, envia el enlace por correo."""
+    await servicio.solicitar_recuperacion(entrada.identificador, origen)
+    return Ok()
+
+
+@router.post("/auth/recuperacion/validar", response_model=RecuperacionSalida)
+async def validar_recuperacion(entrada: TokenRecuperacionEntrada, servicio: Acceso) -> RecuperacionSalida:
+    """El token llega en el cuerpo y no en la URL, para que no quede en los registros de acceso."""
+    usuario = await servicio.usuario_de_recuperacion(entrada.token)
+    return RecuperacionSalida(nombres=usuario.usr_nombres, usuario=usuario.usr_nombre_usuario)
+
+
+@router.post("/auth/restablecer", response_model=Ok)
+async def restablecer_contrasena(
+    entrada: RestablecerContrasenaEntrada, servicio: Acceso, origen: OrigenPeticion
+) -> Ok:
+    await servicio.restablecer_contrasena(entrada.token, entrada, origen)
+    return Ok()
 
 
 @router.post("/auth/logout", response_model=Ok)
@@ -54,10 +90,14 @@ async def yo(actor: PersonalPendiente, sesion: Sesion) -> UsuarioActualSalida:
 
 @router.post("/auth/cambiar-contrasena", response_model=UsuarioActualSalida)
 async def cambiar_contrasena(
-    entrada: CambioContrasenaEntrada, respuesta: Response, actor: PersonalPendiente, sesion: Sesion
+    entrada: CambioContrasenaEntrada,
+    respuesta: Response,
+    actor: PersonalPendiente,
+    sesion: Sesion,
+    servicio: Acceso,
+    origen: OrigenPeticion,
 ) -> UsuarioActualSalida:
-    servicio = AuthServicio(sesion)
-    usuario = await servicio.cambiar_contrasena(actor.usuario, entrada)
+    usuario = await servicio.cambiar_contrasena(actor.usuario, entrada, origen)
     await sesion.flush()
     emitir_sesion(respuesta, usuario)  # las demas sesiones quedan revocadas por el nuevo sello
     return await servicio.usuario_actual(usuario)

@@ -27,6 +27,9 @@ class Usuario(Base):
     usr_intentos_fallidos: Mapped[int] = mapped_column(SmallInteger, server_default=FetchedValue())
     usr_bloqueado_hasta: Mapped[FechaOpcional]
     usr_ultimo_acceso: Mapped[FechaOpcional]
+    usr_ultima_ip: Mapped[str | None] = mapped_column(String(45))
+    usr_ultimo_navegador: Mapped[str | None] = mapped_column(String(120))
+    usr_fecha_solicitud_recuperacion: Mapped[FechaOpcional]
     usr_id_creador: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("mae_usuarios.usr_id"))
     usr_estado: Mapped[EstadoRegistro] = mapped_column(ESTADO_REGISTRO, server_default=FetchedValue())
     usr_fecha_creacion: Mapped[FechaServidor]

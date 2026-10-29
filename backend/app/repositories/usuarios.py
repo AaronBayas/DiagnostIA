@@ -24,6 +24,10 @@ class UsuariosRepositorio:
         consulta = select(Usuario).where(func.lower(Usuario.usr_nombre_usuario) == nombre.lower())
         return (await self.s.execute(consulta)).scalar()
 
+    async def por_correo(self, correo: str) -> Usuario | None:
+        consulta = select(Usuario).where(func.lower(Usuario.usr_correo) == correo.lower())
+        return (await self.s.execute(consulta)).scalar()
+
     async def nombres_con_prefijo(self, prefijo: str) -> list[str]:
         consulta = select(Usuario.usr_nombre_usuario).where(Usuario.usr_nombre_usuario.like(f"{prefijo}%"))
         return list((await self.s.execute(consulta)).scalars())

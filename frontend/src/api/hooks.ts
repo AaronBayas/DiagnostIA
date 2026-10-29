@@ -10,6 +10,7 @@ import type {
   ConfiguracionPublica,
   Confirmacion,
   ConfirmacionPublica,
+  CuentaRecuperacion,
   DashboardAdmin,
   DashboardTecnico,
   DetalleCompleto,
@@ -72,6 +73,31 @@ export function useCambiarContrasena() {
   return useMutation({
     mutationFn: (datos: { actual?: string; nueva: string; confirmacion: string }) => api.post<Usuario>("/auth/cambiar-contrasena", datos),
     onSuccess: (usuario) => cliente.setQueryData(claveUsuario, usuario),
+  });
+}
+
+/** Siempre responde igual, exista o no la cuenta. */
+export function useSolicitarRecuperacion() {
+  return useMutation({
+    mutationFn: (identificador: string) => api.post<{ ok: boolean }>("/auth/recuperar", { identificador }),
+  });
+}
+
+/** El token viaja en el cuerpo para que no quede en los registros del servidor. */
+export function useValidarRecuperacion(token: string) {
+  return useQuery({
+    queryKey: ["auth", "recuperacion", token],
+    queryFn: () => api.post<CuentaRecuperacion>("/auth/recuperacion/validar", { token }),
+    enabled: token.length > 0,
+    retry: false,
+    staleTime: Infinity,
+  });
+}
+
+export function useRestablecerContrasena() {
+  return useMutation({
+    mutationFn: (datos: { token: string; nueva: string; confirmacion: string }) =>
+      api.post<{ ok: boolean }>("/auth/restablecer", datos),
   });
 }
 

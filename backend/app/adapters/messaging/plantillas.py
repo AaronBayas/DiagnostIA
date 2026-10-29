@@ -7,7 +7,7 @@ from pathlib import Path
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from app.adapters.messaging.puerto import Mensaje
-from app.core.config import HORARIO_ATENCION
+from app.core.config import HORARIO_ATENCION, MAX_INTENTOS_LOGIN, MINUTOS_BLOQUEO_LOGIN
 from app.domain.enums import CanalNotificacion, TipoNotificacionCliente
 
 _entorno = Environment(
@@ -44,6 +44,9 @@ class ContextoMensaje:
     acento: str = ACENTO_CLIENTE
     usuario: str = ""
     contrasena: str = ""
+    momento: str = ""
+    ip: str = ""
+    navegador: str = ""
 
     @property
     def url_seguimiento(self) -> str:
@@ -56,6 +59,15 @@ class ContextoMensaje:
     @property
     def url_confirmacion(self) -> str:
         return f"{self.url_publica}/confirmar-ingreso/{self.token}"
+
+    @property
+    def url_recuperar(self) -> str:
+        return f"{self.url_publica}/recuperar-contrasena"
+
+    @property
+    def url_restablecer(self) -> str:
+        """El token va en el fragmento (#): el navegador no lo envia al servidor ni queda en sus registros."""
+        return f"{self.url_publica}/restablecer-contrasena#{self.token}"
 
 
 class PlantillaMensaje(ABC):
@@ -222,8 +234,101 @@ class BienvenidaTecnico(PlantillaMensaje):
 
 
 def mensaje_bienvenida_tecnico(c: ContextoMensaje) -> Mensaje:
+    return mensaje_personal(BienvenidaTecnico(), c)
+
+
+# ----- Seguridad de la cuenta del personal -----
+
+
+def _detalle_acceso(titulo: str, c: ContextoMensaje) -> list[Seccion]:
+    return [(titulo, [("Fecha", c.momento), ("Dirección IP", c.ip), ("Navegador", c.navegador)])]
+
+
+class RecuperacionContrasena(PlantillaMensaje):
+    """Enlace de un solo uso para crear una contrasena nueva."""
+
+    def asunto(self, c: ContextoMensaje) -> str:
+        return "Restablece tu contraseña de DiagnostIA"
+
+    def texto(self, c: ContextoMensaje) -> str:
+        return (
+            f"Hola {c.nombre}. Recibimos una solicitud para restablecer la contraseña de tu cuenta "
+            f"{c.usuario} en {c.negocio}.\n\nCrea una contraseña nueva aquí: {c.url_restablecer}\n\n"
+            f"El enlace sirve una sola vez y vence el {c.fecha_expiracion}. Si no lo pediste, ignora este "
+            "correo: tu contraseña no cambia."
+        )
+
+    def boton(self, c: ContextoMensaje) -> tuple[str, str] | None:
+        return ("Crear una contraseña nueva", c.url_restablecer)
+
+    def secciones(self, c: ContextoMensaje) -> list[Seccion]:
+        return _detalle_acceso("Solicitud", c)
+
+
+class NuevoInicioSesion(PlantillaMensaje):
+    """Acceso desde un equipo o una red distinta a la del acceso anterior."""
+
+    def asunto(self, c: ContextoMensaje) -> str:
+        return "Nuevo inicio de sesión en tu cuenta de DiagnostIA"
+
+    def texto(self, c: ContextoMensaje) -> str:
+        return (
+            f"Hola {c.nombre}. Alguien ingresó a tu cuenta {c.usuario} desde un equipo o una red distinta "
+            "a la del último acceso.\n\nSi fuiste tú, no necesitas hacer nada. Si no reconoces este acceso, "
+            f"crea una contraseña nueva de inmediato ({c.url_recuperar}) y avisa al administrador del taller."
+        )
+
+    def boton(self, c: ContextoMensaje) -> tuple[str, str] | None:
+        return ("No fui yo: cambiar mi contraseña", c.url_recuperar)
+
+    def secciones(self, c: ContextoMensaje) -> list[Seccion]:
+        return _detalle_acceso("Detalle del acceso", c)
+
+
+class CuentaBloqueada(PlantillaMensaje):
+    """RN-03: la cuenta se bloquea tras los intentos fallidos seguidos."""
+
+    def asunto(self, c: ContextoMensaje) -> str:
+        return "Bloqueamos temporalmente tu cuenta de DiagnostIA"
+
+    def texto(self, c: ContextoMensaje) -> str:
+        return (
+            f"Hola {c.nombre}. Hubo {MAX_INTENTOS_LOGIN} intentos seguidos de ingresar a tu cuenta "
+            f"{c.usuario} con una contraseña incorrecta, así que bloqueamos el acceso por "
+            f"{MINUTOS_BLOQUEO_LOGIN} minutos.\n\nSi fuiste tú, espera y vuelve a intentarlo, o crea una "
+            f"contraseña nueva: {c.url_recuperar}\n\nSi no fuiste tú, alguien podría estar intentando "
+            "entrar: crea una contraseña nueva y avisa al administrador del taller."
+        )
+
+    def boton(self, c: ContextoMensaje) -> tuple[str, str] | None:
+        return ("Crear una contraseña nueva", c.url_recuperar)
+
+    def secciones(self, c: ContextoMensaje) -> list[Seccion]:
+        return _detalle_acceso("Último intento", c)
+
+
+class ContrasenaCambiada(PlantillaMensaje):
+    def asunto(self, c: ContextoMensaje) -> str:
+        return "Tu contraseña de DiagnostIA cambió"
+
+    def texto(self, c: ContextoMensaje) -> str:
+        return (
+            f"Hola {c.nombre}. La contraseña de tu cuenta {c.usuario} cambió y cerramos las sesiones "
+            "abiertas en otros equipos.\n\nSi fuiste tú, no necesitas hacer nada. Si no fuiste tú, recupera "
+            f"el acceso aquí ({c.url_recuperar}) y avisa al administrador del taller."
+        )
+
+    def boton(self, c: ContextoMensaje) -> tuple[str, str] | None:
+        return ("No fui yo: recuperar mi cuenta", c.url_recuperar)
+
+    def secciones(self, c: ContextoMensaje) -> list[Seccion]:
+        return _detalle_acceso("Detalle del cambio", c)
+
+
+def mensaje_personal(plantilla: PlantillaMensaje, c: ContextoMensaje) -> Mensaje:
+    """Correos al personal: solo por correo y con el acento azul marino."""
     c.acento = ACENTO_PERSONAL
-    return BienvenidaTecnico().construir(c, CanalNotificacion.CORREO)
+    return plantilla.construir(c, CanalNotificacion.CORREO)
 
 
 def construir_mensaje(
