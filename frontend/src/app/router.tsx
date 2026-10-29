@@ -11,6 +11,8 @@ import { RedireccionInicio, RutaProtegida } from "./sesion";
 
 const Login = lazy(() => import("@/features/auth/Login"));
 const CambiarContrasena = lazy(() => import("@/features/auth/CambiarContrasena"));
+const RecuperarContrasena = lazy(() => import("@/features/auth/RecuperarContrasena"));
+const RestablecerContrasena = lazy(() => import("@/features/auth/RestablecerContrasena"));
 const DashboardAdmin = lazy(() => import("@/features/admin/Dashboard"));
 const TicketsAdmin = lazy(() => import("@/features/admin/Tickets"));
 const DetalleAdmin = lazy(() => import("@/features/admin/DetalleTicket"));
@@ -71,6 +73,8 @@ export const router = createBrowserRouter([
   { path: "/", element: <RedireccionInicio /> },
   { path: "/login", element: <Diferida><Login /></Diferida> },
   { path: "/cambiar-contrasena", element: <Diferida><CambiarContrasena /></Diferida> },
+  { path: "/recuperar-contrasena", element: <Diferida><RecuperarContrasena /></Diferida> },
+  { path: "/restablecer-contrasena", element: <Diferida><RestablecerContrasena /></Diferida> },
   {
     path: "/admin",
     element: (
