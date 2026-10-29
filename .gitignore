@@ -17,3 +17,6 @@ frontend/test-results/
 
 # Salida local de graphify (grafo de conocimiento, se regenera con /graphify)
 graphify-out/
+
+# Respaldos locales de la base de datos y del .env (contienen datos y claves)
+respaldos/

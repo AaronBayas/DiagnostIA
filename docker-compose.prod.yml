@@ -11,6 +11,7 @@ services:
     depends_on: !override
       db:
         condition: service_healthy
+        required: false
   web:
     build:
       target: prod
