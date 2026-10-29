@@ -13,6 +13,8 @@ from app.core.seguridad import crear_jwt, leer_jwt, sello_contrasena
 from app.db.sesion import obtener_sesion
 from app.domain.enums import CanalNotificacion, EstadoRegistro, RolUsuario
 from app.models import Usuario
+from app.services.alertas import AlertasServicio, Origen, describir_navegador
+from app.services.auth import AuthServicio
 from app.services.avisos import AvisosServicio
 from app.services.contexto import Actor, Adaptadores
 from app.services.diagnosticos import DiagnosticosServicio
@@ -42,6 +44,13 @@ def ip_cliente(request: Request) -> str:
     """IP real del cliente. X-Forwarded-For solo se respeta si viene de un proxy de confianza
     (uvicorn --proxy-headers con FORWARDED_ALLOW_IPS); nunca se lee la cabecera directamente."""
     return request.client.host if request.client else "0.0.0.0"  # noqa: S104
+
+
+def origen_peticion(request: Request) -> Origen:
+    return Origen(ip_cliente(request), describir_navegador(request.headers.get("user-agent")))
+
+
+OrigenPeticion = Annotated[Origen, Depends(origen_peticion)]
 
 
 # ----- Sesion del personal -----
@@ -143,6 +152,14 @@ TicketPublico = Annotated[int, Depends(ticket_publico)]
 
 
 # ----- Servicios -----
+
+
+def servicio_auth(sesion: Sesion, a: AdaptadoresDep) -> AuthServicio:
+    alertas = AlertasServicio(sesion, a.configuracion, a.canales.get(CanalNotificacion.CORREO))
+    return AuthServicio(sesion, alertas)
+
+
+Acceso = Annotated[AuthServicio, Depends(servicio_auth)]
 
 
 def servicio_avisos(sesion: Sesion, a: AdaptadoresDep) -> AvisosServicio:
