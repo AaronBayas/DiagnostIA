@@ -14,3 +14,6 @@ frontend/playwright-report/
 frontend/test-results/
 *.log
 .DS_Store
+
+# Salida local de graphify (grafo de conocimiento, se regenera con /graphify)
+graphify-out/
