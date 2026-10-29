@@ -6,6 +6,7 @@ type S = components["schemas"];
 
 export type Usuario = S["UsuarioActualSalida"];
 export type Rol = Usuario["rol"];
+export type CuentaRecuperacion = S["RecuperacionSalida"];
 export type TipoDispositivo = S["TipoSalida"];
 export type Marca = S["MarcaSalida"];
 export type Tecnico = S["TecnicoSalida"];

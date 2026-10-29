@@ -21,6 +21,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/recuperar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Solicitar Recuperacion
+         * @description Responde lo mismo exista o no la cuenta; si existe y esta activa, envia el enlace por correo.
+         */
+        post: operations["solicitar_recuperacion_api_v1_auth_recuperar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/recuperacion/validar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Validar Recuperacion
+         * @description El token llega en el cuerpo y no en la URL, para que no quede en los registros de acceso.
+         */
+        post: operations["validar_recuperacion_api_v1_auth_recuperacion_validar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/restablecer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restablecer Contrasena */
+        post: operations["restablecer_contrasena_api_v1_auth_restablecer_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/logout": {
         parameters: {
             query?: never;
@@ -1107,12 +1164,12 @@ export interface components {
         };
         /** CambioContrasenaEntrada */
         CambioContrasenaEntrada: {
-            /** Actual */
-            actual?: string | null;
             /** Nueva */
             nueva: string;
             /** Confirmacion */
             confirmacion: string;
+            /** Actual */
+            actual?: string | null;
         };
         /**
          * CanalNotificacion
@@ -1854,6 +1911,13 @@ export interface components {
             /** Tecnico Id */
             tecnico_id: number;
         };
+        /** RecuperacionSalida */
+        RecuperacionSalida: {
+            /** Nombres */
+            nombres: string;
+            /** Usuario */
+            usuario: string;
+        };
         /** ReferenciaSalida */
         ReferenciaSalida: {
             /** Tipo */
@@ -1872,6 +1936,15 @@ export interface components {
              * @enum {string}
              */
             decision: "ACEPTADA" | "RECHAZADA";
+        };
+        /** RestablecerContrasenaEntrada */
+        RestablecerContrasenaEntrada: {
+            /** Nueva */
+            nueva: string;
+            /** Confirmacion */
+            confirmacion: string;
+            /** Token */
+            token: string;
         };
         /**
          * RolUsuario
@@ -1905,6 +1978,14 @@ export interface components {
             tipo: components["schemas"]["TipoAnalisisIA"];
             /** Imagenes */
             imagenes?: number[];
+        };
+        /**
+         * SolicitudRecuperacionEntrada
+         * @description Usuario o correo de la cuenta.
+         */
+        SolicitudRecuperacionEntrada: {
+            /** Identificador */
+            identificador: string;
         };
         /** TecnicoCreadoSalida */
         TecnicoCreadoSalida: {
@@ -2067,6 +2148,11 @@ export interface components {
             /** Nombre */
             nombre: string;
         };
+        /** TokenRecuperacionEntrada */
+        TokenRecuperacionEntrada: {
+            /** Token */
+            token: string;
+        };
         /** UsuarioActualSalida */
         UsuarioActualSalida: {
             /** Id */
@@ -2150,6 +2236,105 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UsuarioActualSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    solicitar_recuperacion_api_v1_auth_recuperar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SolicitudRecuperacionEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    validar_recuperacion_api_v1_auth_recuperacion_validar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TokenRecuperacionEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecuperacionSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restablecer_contrasena_api_v1_auth_restablecer_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RestablecerContrasenaEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok"];
                 };
             };
             /** @description Validation Error */

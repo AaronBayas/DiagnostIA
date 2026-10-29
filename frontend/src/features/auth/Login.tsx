@@ -99,12 +99,22 @@ export default function Login() {
                   {...formulario.register("contrasena")}
                 />
               </Campo>
+              <Link
+                to="/recuperar-contrasena"
+                className="-mt-2 self-end text-base font-medium text-acento-texto hover:underline"
+              >
+                ¿Olvidaste tu contraseña?
+              </Link>
 
               {motivo && !error && <Alerta tono="info">{motivo}</Alerta>}
               {bloqueo > 0 ? (
                 <Alerta tono="peligro" titulo="Acceso bloqueado temporalmente">
                   Hubo 5 intentos fallidos. Podrás intentar de nuevo en{" "}
-                  <span className="font-semibold tabular">{cuentaRegresiva(bloqueo)}</span>.
+                  <span className="font-semibold tabular">{cuentaRegresiva(bloqueo)}</span>, o{" "}
+                  <Link to="/recuperar-contrasena" className="font-semibold underline">
+                    crear una contraseña nueva
+                  </Link>
+                  .
                 </Alerta>
               ) : (
                 error && <Alerta tono="peligro">{error.message}</Alerta>
