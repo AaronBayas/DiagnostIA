@@ -28,8 +28,7 @@ class UsuarioActualSalida(Dto):
     especialidades: list[TipoSalida]
 
 
-class CambioContrasenaEntrada(Dto):
-    actual: str | None = Field(default=None, max_length=200)
+class NuevaContrasenaEntrada(Dto):
     nueva: str = Field(max_length=200)
     confirmacion: str = Field(max_length=200)
 
@@ -41,10 +40,33 @@ class CambioContrasenaEntrada(Dto):
         return valor
 
     @model_validator(mode="after")
-    def _coinciden(self) -> "CambioContrasenaEntrada":
+    def _coinciden(self) -> "NuevaContrasenaEntrada":
         if self.nueva != self.confirmacion:
             raise ValueError("Las contraseñas no coinciden.")
         return self
+
+
+class CambioContrasenaEntrada(NuevaContrasenaEntrada):
+    actual: str | None = Field(default=None, max_length=200)
+
+
+class SolicitudRecuperacionEntrada(Dto):
+    """Usuario o correo de la cuenta."""
+
+    identificador: str = Field(min_length=1, max_length=255)
+
+
+class TokenRecuperacionEntrada(Dto):
+    token: str = Field(min_length=20, max_length=2000)
+
+
+class RestablecerContrasenaEntrada(NuevaContrasenaEntrada):
+    token: str = Field(min_length=20, max_length=2000)
+
+
+class RecuperacionSalida(Dto):
+    nombres: str
+    usuario: str
 
 
 class PerfilEntrada(Dto):
