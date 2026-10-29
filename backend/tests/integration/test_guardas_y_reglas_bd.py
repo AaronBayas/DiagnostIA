@@ -12,6 +12,9 @@ pytestmark = pytest.mark.integracion
 RUTAS_PUBLICAS = {
     "/api/v1/auth/login",
     "/api/v1/auth/refresh",
+    "/api/v1/auth/recuperar",
+    "/api/v1/auth/recuperacion/validar",
+    "/api/v1/auth/restablecer",
     "/api/v1/salud",
     "/api/v1/publico/configuracion",
     "/api/v1/publico/terminos",
