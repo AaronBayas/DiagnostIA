@@ -24,7 +24,10 @@ Los métodos que modifican datos exigen la cabecera `X-Requested-With: DiagnostI
 | POST | `/auth/login` | Público | Iniciar Sesion | 200 |
 | POST | `/auth/logout` | Personal | Salir | 200 |
 | GET | `/auth/me` | Personal | Yo | 200 |
+| POST | `/auth/recuperacion/validar` | Personal | Validar Recuperacion | 200 |
+| POST | `/auth/recuperar` | Personal | Solicitar Recuperacion | 200 |
 | POST | `/auth/refresh` | Público | Renovar | 200 |
+| POST | `/auth/restablecer` | Personal | Restablecer Contrasena | 200 |
 | GET | `/catalogos/marcas` | Personal | Marcas | 200 |
 | GET | `/catalogos/tipos-dispositivo` | Personal | Tipos | 200 |
 | GET | `/confirmaciones/{token}` | Público | Ver Confirmacion | 200 |
@@ -84,7 +87,7 @@ Los métodos que modifican datos exigen la cabecera `X-Requested-With: DiagnostI
 - **Body_foto_tecnico_api_v1_admin_tecnicos__usr_id__foto_post**: `archivo`
 - **Body_subir_foto_api_v1_perfil_foto_post**: `archivo`
 - **Body_subir_temporal_api_v1_tecnico_archivos_temporales_post**: `archivo`
-- **CambioContrasenaEntrada**: `actual`, `nueva`, `confirmacion`
+- **CambioContrasenaEntrada**: `nueva`, `confirmacion`, `actual`
 - **CanalNotificacion**: string
 - **CancelacionPublica**: `version`, `fecha`, `costo_revision`
 - **CancelacionSalida**: `version`, `fecha`, `costo_revision`
@@ -148,11 +151,14 @@ Los métodos que modifican datos exigen la cabecera `X-Requested-With: DiagnostI
 - **PermisosTicket**: `avanzar`, `siguiente_estado`, `solicitar_ia`, `editar_diagnostico`, `crear_orden`, `editar_fechas`, `reasignar`
 - **ReasignacionEntrada**: `tecnico_id`
 - **RecepcionIngreso**: `sintomas`, `condicion`, `accesorios`, `tecnico_id`
+- **RecuperacionSalida**: `nombres`, `usuario`
 - **ReferenciaSalida**: `tipo`, `titulo`, `url`, `fuente`
 - **RespuestaOrdenEntrada**: `decision`
+- **RestablecerContrasenaEntrada**: `nueva`, `confirmacion`, `token`
 - **RolUsuario**: string
 - **SeguimientoSalida**: `codigo`, `nombre_cliente`, `estado`, `equipo`, `etapas`, `orden_pendiente`, `historial_ordenes`, `version_aceptada`, `cancelacion`, `consultado`
 - **SolicitudIAEntrada**: `tipo`, `imagenes`
+- **SolicitudRecuperacionEntrada**: `identificador`
 - **TecnicoCreadoSalida**: `tecnico`, `contrasena_provisional`, `correo_enviado`
 - **TecnicoDisponibleSalida**: `id`, `nombre`, `tickets_activos`, `es_usted`
 - **TecnicoEntrada**: `nombres`, `primer_apellido`, `segundo_apellido`, `correo`, `especialidades`
@@ -167,6 +173,7 @@ Los métodos que modifican datos exigen la cabecera `X-Requested-With: DiagnostI
 - **TipoNotificacionCliente**: string
 - **TipoNotificacionUsuario**: string
 - **TipoSalida**: `id`, `nombre`
+- **TokenRecuperacionEntrada**: `token`
 - **UsuarioActualSalida**: `id`, `usuario`, `nombres`, `primer_apellido`, `segundo_apellido`, `nombre_completo`, `correo`, `rol`, `foto_url`, `debe_cambiar_contrasena`, `especialidades`
 - **UsuarioResumen**: `id`, `nombre`, `foto_url`
 - **ValidacionEntrada**: `decision`
