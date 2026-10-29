@@ -33,7 +33,7 @@ Requisitos: Docker Desktop.
 
 ```bash
 cp .env.example .env                       # completa las claves (ver abajo)
-docker compose up -d --build               # levanta db, mailpit, api y web
+docker compose up -d --build               # levanta mailpit, api y web; la base es la de DATABASE_URL (Neon)
 docker compose exec api python -m app.cli crear-admin --usuario admin --correo admin@diagnostia.ec
 docker compose exec api python -m app.cli cargar-demo   # opcional, solo con APP_ENV=development
 ```
@@ -44,18 +44,47 @@ docker compose exec api python -m app.cli cargar-demo   # opcional, solo con APP
 | API (documentación OpenAPI) | <http://localhost:8000/api/docs> |
 | Correo de desarrollo (Mailpit) | <http://localhost:8025> |
 
-Al iniciar, la API ejecuta `alembic upgrade head`, que crea las 22 tablas, los triggers, las vistas y los datos iniciales. Para comprobarlo:
+Al iniciar, la API ejecuta `alembic upgrade head`, que crea las 22 tablas, los triggers, las vistas y los datos iniciales (o no hace nada si la base ya está al día). Para comprobarlo:
 
 ```bash
+curl http://localhost:8000/api/v1/salud    # {"api":"ok","bd":"ok"}
+```
+
+### Base de datos en Neon (nube)
+
+La base principal es PostgreSQL en [Neon](https://neon.tech) (proyecto `neon-purple-car`, rama `main`, base `diagnostia`, región AWS US East 1). En `.env`:
+
+```bash
+DATABASE_URL=postgresql+psycopg://USUARIO:CLAVE@ep-xxxx.us-east-1.aws.neon.tech/diagnostia?sslmode=require&channel_binding=require
+```
+
+- Copia la cadena desde **Connect** en Neon con la base `diagnostia` y **sin** "Connection pooling": el pooler en modo transacción no admite las sentencias preparadas de psycopg. Cambia el inicio `postgresql://` por `postgresql+psycopg://`.
+- La clave nunca va al repositorio; compártela por un medio privado.
+- La base tiene `ALTER DATABASE diagnostia SET timezone = 'America/Guayaquil'`, igual que la local, para que los indicadores del mes cuenten en hora de Ecuador.
+- En el plan gratuito la base se suspende tras unos minutos sin uso; la primera consulta tarda alrededor de un segundo y la API se reconecta sola.
+
+**Base local (opcional).** Para desarrollar sin Internet o volver a la base local, pon en `.env` `DATABASE_URL=postgresql+psycopg://diagnostia:CLAVE@db:5432/diagnostia` y levanta con el perfil `local`:
+
+```bash
+docker compose --profile local up -d --build
 docker compose exec db psql -U diagnostia -d diagnostia -c "SELECT COUNT(*) FROM MAE_TIPOS_DISPOSITIVO;"   # 4
-curl http://localhost:8000/api/v1/salud                                                             # {"api":"ok","bd":"ok"}
+```
+
+**Copiar datos entre bases** (de la local a Neon, o un respaldo):
+
+```bash
+docker compose --profile local up -d db
+docker compose exec db pg_dump -U diagnostia -d diagnostia -Fc -f /tmp/diagnostia.dump
+docker compose exec -e U="postgresql://USUARIO:CLAVE@HOST/diagnostia?sslmode=require" db \
+  sh -c 'pg_restore --no-owner --no-acl -d "$U" /tmp/diagnostia.dump'
 ```
 
 ### Variables de entorno principales
 
 | Variable | Uso |
 |:--|:--|
-| `POSTGRES_PASSWORD`, `DATABASE_URL` | Conexión a PostgreSQL. Usa la misma clave en ambas. |
+| `DATABASE_URL` | Conexión a PostgreSQL: la de Neon, o la local `@db:5432` con el perfil `local`. |
+| `POSTGRES_PASSWORD` | Clave de la base local (perfil `local`); debe coincidir con la de `DATABASE_URL` cuando apunta a `@db`. |
 | `JWT_SECRETO` | Firma de las sesiones. Usa 64 caracteres aleatorios (`python -c "import secrets; print(secrets.token_urlsafe(48))"`). |
 | `OPENAI_API_KEY`, `OPENAI_MODEL` | Diagnóstico con GPT-4o (`gpt-4o-2024-08-06`). El modelo se cambia sin tocar código. |
 | `IA_PROVEEDOR` | `openai` (real) o `falso` (respuestas deterministas para pruebas y demostraciones sin clave). |
