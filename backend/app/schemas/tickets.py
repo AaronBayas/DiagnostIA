@@ -50,6 +50,10 @@ class RecepcionIngreso(Dto):
     condicion: TextoOpcional = Field(default=None, max_length=2000)
     accesorios: TextoOpcional = Field(default=None, max_length=1000)
     tecnico_id: int
+    # Danio reportado: del catalogo del tipo de equipo o escrito si no esta en la lista. Son opcionales aqui
+    # porque las confirmaciones guardadas antes del catalogo no los traen; el servicio exige uno al crear.
+    danio_id: int | None = None
+    danio_otro: TextoOpcional = Field(default=None, max_length=255)
 
 
 class FotoIngreso(Dto):
@@ -180,6 +184,7 @@ class TicketDetalle(Dto):
     sintomas: str
     condicion: str | None
     accesorios: str | None
+    danio_reportado: str | None
     tecnico: UsuarioResumen
     tipo_id: int
     etapas: list[EtapaSalida]
@@ -303,6 +308,14 @@ class OrdenSalida(Dto):
     costo_revision: Dinero
     total: Dinero
     lineas: list[LineaSalida]
+    danio_reportado: str | None
+    danio_encontrado: str | None
+
+
+class DanioOrdenEntrada(Dto):
+    """Vacio si se confirmo el danio reportado al ingreso; con texto si se encontro otro danio."""
+
+    danio_encontrado: TextoOpcional = Field(default=None, max_length=2000)
 
 
 class NuevaVersionEntrada(Dto):

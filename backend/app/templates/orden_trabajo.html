@@ -44,6 +44,18 @@
         <td class="suave">Respuesta</td><td>{{ o.fecha_respuesta or "Pendiente" }}</td></tr>
   </table>
 
+  {% if o.danio_reportado or o.danio_encontrado %}
+  <h2>Daño del equipo</h2>
+  <table class="datos">
+    <tr><td class="suave" style="width:32%">Reportado al ingreso</td><td>{{ o.danio_reportado or "No indicado" }}</td></tr>
+    {% if o.danio_encontrado %}
+    <tr><td class="suave">Encontrado en la revisión</td><td><strong>{{ o.danio_encontrado }}</strong></td></tr>
+    {% else %}
+    <tr><td class="suave">Resultado de la revisión</td><td>Se confirmó el daño reportado.</td></tr>
+    {% endif %}
+  </table>
+  {% endif %}
+
   <h2>Detalle</h2>
   <table>
     <thead><tr><th>Tipo</th><th>Descripción</th><th class="num">Cantidad</th><th class="num">Precio unitario</th><th class="num">Importe</th></tr></thead>

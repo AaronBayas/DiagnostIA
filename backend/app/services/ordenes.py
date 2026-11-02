@@ -70,11 +70,23 @@ class OrdenesServicio:
                 usr_id=actor.id,
                 ort_nombre_cliente=ticket.cliente.cli_nombre_completo,
                 ort_identificacion_cliente=ticket.cliente.cli_identificacion,
+                ort_danio_reportado=ticket.tkt_danio_reportado,
             )
         )
         if copiar_vigente and versiones:
             vigente = versiones[-1]
+            orden.ort_danio_encontrado = vigente.ort_danio_encontrado
             await self.repo.reemplazar_lineas(orden.ort_id, [_copiar(linea) for linea in vigente.lineas])
+        return orden_salida(await self.repo.recargar(orden))
+
+    async def guardar_danio(self, ort_id: int, danio_encontrado: str | None, actor: Actor) -> OrdenSalida:
+        """Danio de la orden: vacio si se confirmo el reportado al ingreso; texto si se encontro otro.
+        Solo en borrador: una version enviada no cambia (DG021)."""
+        orden, _ = await self._orden_propia(ort_id, actor, bloquear=True)
+        if orden.ort_estado_orden != EstadoOrdenTrabajo.BORRADOR:
+            raise ReglaNegocioError("Esta versión ya fue enviada; crea una nueva versión.", "ORDEN_BLOQUEADA")
+        orden.ort_danio_encontrado = danio_encontrado
+        await self.s.flush()
         return orden_salida(await self.repo.recargar(orden))
 
     async def _orden_propia(
@@ -169,6 +181,8 @@ async def contexto_pdf(sesion: AsyncSession, orden: OrdenTrabajo, ticket: Ticket
             else None,
             "costo_revision": formatear_dinero(orden.ort_costo_revision),
             "total": formatear_dinero(total_de(orden)),
+            "danio_reportado": orden.ort_danio_reportado or ticket.tkt_danio_reportado,
+            "danio_encontrado": orden.ort_danio_encontrado,
             "lineas": [
                 {
                     "tipo": NOMBRES_ITEM[linea.odt_tipo_item],

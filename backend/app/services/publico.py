@@ -166,6 +166,8 @@ class PublicoServicio:
             version_aceptada=aceptada.ort_version if aceptada else None,
             cancelacion=CancelacionPublica(**cancelacion.model_dump()) if cancelacion else None,
             consultado=ahora(),
+            danio_reportado=versiones[-1].ort_danio_reportado if versiones else ticket.tkt_danio_reportado,
+            danio_encontrado=versiones[-1].ort_danio_encontrado if versiones else None,
         )
 
     def _pendiente(self, versiones: list[OrdenTrabajo]) -> OrdenPendientePublica | None:
@@ -259,6 +261,7 @@ class PublicoServicio:
             sintomas=f.recepcion.sintomas,
             condicion=f.recepcion.condicion,
             accesorios=f.recepcion.accesorios,
+            danio=await self._danio_formulario(f),
             tecnico=await self._nombre_tecnico(f.recepcion.tecnico_id),
             fecha=confirmacion.cin_fecha_envio,
             fecha_expiracion=confirmacion.cin_fecha_expiracion,
@@ -282,6 +285,13 @@ class PublicoServicio:
             "color": f.equipo.color,
             "serial": f.equipo.numero_serie,
         }
+
+    async def _danio_formulario(self, f: FormularioIngreso) -> str | None:
+        if f.recepcion.danio_id is not None:
+            danio = await self.catalogos.danio(f.recepcion.danio_id)
+            if danio is not None:
+                return danio.cda_nombre
+        return f.recepcion.danio_otro
 
     async def _nombre_tecnico(self, usr_id: int) -> str | None:
         tecnico = await UsuariosRepositorio(self.s).por_id(usr_id)
@@ -323,6 +333,8 @@ def orden_publica(orden: OrdenTrabajo, diferencias_con: OrdenTrabajo | None = No
         total=total_de(orden),
         costo_revision=orden.ort_costo_revision,
         lineas=lineas,
+        danio_reportado=orden.ort_danio_reportado,
+        danio_encontrado=orden.ort_danio_encontrado,
     )
 
 

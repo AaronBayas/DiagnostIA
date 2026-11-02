@@ -206,6 +206,7 @@ class TicketsServicio:
             sintomas=ticket.tkt_sintomas_reportados,
             condicion=ticket.tkt_condicion_recepcion,
             accesorios=ticket.tkt_accesorios_recibidos,
+            danio_reportado=ticket.tkt_danio_reportado,
             tecnico=usuario_resumen(ticket.tecnico),
             tipo_id=dispositivo.tdi_id,
             etapas=await self.etapas(ticket),

@@ -4,7 +4,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain.enums import EstadoRegistro
-from app.models import ConfiguracionTaller, Marca, TerminosCondiciones, TipoDispositivo
+from app.models import CatalogoDanio, ConfiguracionTaller, Marca, TerminosCondiciones, TipoDispositivo
 
 
 class CatalogosRepositorio:
@@ -32,6 +32,19 @@ class CatalogosRepositorio:
     async def marca(self, mar_id: int) -> Marca | None:
         marca = await self.s.get(Marca, mar_id)
         return marca if marca and marca.mar_estado == EstadoRegistro.ACTIVO else None
+
+    async def danios(self, tdi_id: int) -> list[CatalogoDanio]:
+        """Danios comunes activos de un tipo de equipo, en el orden del catalogo."""
+        consulta = (
+            select(CatalogoDanio)
+            .where(CatalogoDanio.tdi_id == tdi_id, CatalogoDanio.cda_estado == EstadoRegistro.ACTIVO)
+            .order_by(CatalogoDanio.cda_orden, CatalogoDanio.cda_nombre)
+        )
+        return list((await self.s.execute(consulta)).scalars())
+
+    async def danio(self, cda_id: int) -> CatalogoDanio | None:
+        danio = await self.s.get(CatalogoDanio, cda_id)
+        return danio if danio and danio.cda_estado == EstadoRegistro.ACTIVO else None
 
     async def marca_por_nombre(self, nombre: str) -> Marca | None:
         consulta = select(Marca).where(func.lower(Marca.mar_nombre) == nombre.strip().lower())

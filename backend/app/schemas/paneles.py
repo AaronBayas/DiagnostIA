@@ -110,6 +110,8 @@ class OrdenPublica(Dto):
     total: Dinero
     costo_revision: Dinero
     lineas: list[LineaPublica]
+    danio_reportado: str | None = None
+    danio_encontrado: str | None = None
 
 
 class OrdenPendientePublica(OrdenPublica):
@@ -149,6 +151,9 @@ class SeguimientoSalida(Dto):
     version_aceptada: int | None
     cancelacion: CancelacionPublica | None
     consultado: datetime
+    # Danio de la ultima orden enviada; sin orden, el reportado al ingreso (migracion 0004)
+    danio_reportado: str | None = None
+    danio_encontrado: str | None = None
 
 
 class RespuestaOrdenEntrada(Dto):
@@ -164,6 +169,7 @@ class ConfirmacionPublicaSalida(Dto):
     sintomas: str | None
     condicion: str | None
     accesorios: str | None
+    danio: str | None = None
     tecnico: str | None
     fecha: datetime | None
     fecha_expiracion: datetime | None

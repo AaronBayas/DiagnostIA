@@ -220,6 +220,21 @@ TICKETS = [
 ]
 
 
+# Danio reportado de cada ticket de la demo (por serial), tomado del catalogo de la migracion 0004
+DANIOS_DEMO = {
+    "PF3KJGH5": "No enciende",
+    "X8AB120044": "Impresión con franjas o manchas",
+    "5CD1234XYZ": "Se calienta y se apaga",
+    "ZZTK900321": "Líneas en la pantalla",
+    "DL3080PX01": "Se reinicia o se apaga solo",
+    "ASV14N0077": "Derrame de líquido",
+    "CNG3110556": "No toma el papel",
+    "LG24MK8890": "No muestra imagen",
+    "HPPD400G7A": "Ventilador ruidoso",
+    "C02FK1AAQ6L4": "Batería no carga o dura poco",
+}
+
+
 def foto_demo(color: tuple[int, int, int]) -> bytes:
     salida = io.BytesIO()
     Image.new("RGB", (640, 480), color).save(salida, format="JPEG")
@@ -259,6 +274,8 @@ async def _ingreso_demo(
     catalogos = CatalogosRepositorio(sesion)
     tipos = {t.tdi_nombre: t.tdi_id for t in await catalogos.tipos_activos()}
     marca_id = (await catalogos.marca_por_nombre(marca)).mar_id  # type: ignore[union-attr]
+    nombre_danio = DANIOS_DEMO.get(serial, "")
+    danio = next((d for d in await catalogos.danios(tipos[tipo]) if d.cda_nombre == nombre_danio), None)
     actor = tecnicos[tec]
     servicio = IngresoServicio(sesion, a, AvisosServicio(sesion, a.configuracion))
     fotos = [await servicio.subir_temporal(foto_demo((40 + 30 * p, 60, 90))) for p in (1, 2)]
@@ -274,6 +291,8 @@ async def _ingreso_demo(
             condicion="Rayones leves en la carcasa",
             accesorios="Cargador",
             tecnico_id=actor.id,
+            danio_id=danio.cda_id if danio else None,
+            danio_otro=None if danio else (nombre_danio or "Revisión general"),
         ),
         fotos=[FotoIngreso(posicion=i + 1, clave=f.clave) for i, f in enumerate(fotos)],
     )
