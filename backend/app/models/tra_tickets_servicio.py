@@ -23,6 +23,9 @@ class Ticket(Base):
     tkt_sintomas_reportados: Mapped[str] = mapped_column(Text)
     tkt_condicion_recepcion: Mapped[str | None] = mapped_column(Text)
     tkt_accesorios_recibidos: Mapped[str | None] = mapped_column(Text)
+    # Danio reportado al ingreso (migracion 0004): del catalogo (cda_id) o escrito por el tecnico
+    cda_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("mae_catalogo_danios.cda_id"))
+    tkt_danio_reportado: Mapped[str | None] = mapped_column(String(255))
     tkt_estado_reparacion: Mapped[EstadoReparacion] = mapped_column(
         ESTADO_REPARACION, server_default=FetchedValue()
     )

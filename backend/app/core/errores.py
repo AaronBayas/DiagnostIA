@@ -90,6 +90,7 @@ MENSAJES_DG: dict[str, tuple[str, str]] = {
     "DG024": ("ORDEN_SIN_LINEAS", "La orden necesita al menos una línea."),
     "DG025": ("SIN_DIAGNOSTICO_FINAL", "Registra el diagnóstico final antes de enviar la orden."),
     "DG026": ("ORDEN_BLOQUEADA", "Las líneas solo se editan en una orden en borrador."),
+    "DG030": ("DANIO_INVALIDO", "El daño elegido no corresponde al tipo de equipo."),
 }
 
 _PATRON_DG = re.compile(r"DG0\d\d")
