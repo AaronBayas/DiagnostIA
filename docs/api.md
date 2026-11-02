@@ -28,6 +28,7 @@ Los métodos que modifican datos exigen la cabecera `X-Requested-With: DiagnostI
 | POST | `/auth/recuperar` | Personal | Solicitar Recuperacion | 200 |
 | POST | `/auth/refresh` | Público | Renovar | 200 |
 | POST | `/auth/restablecer` | Personal | Restablecer Contrasena | 200 |
+| GET | `/catalogos/danios` | Personal | Danios | 200 |
 | GET | `/catalogos/marcas` | Personal | Marcas | 200 |
 | GET | `/catalogos/tipos-dispositivo` | Personal | Tipos | 200 |
 | GET | `/confirmaciones/{token}` | Público | Ver Confirmacion | 200 |
@@ -60,6 +61,7 @@ Los métodos que modifican datos exigen la cabecera `X-Requested-With: DiagnostI
 | POST | `/tecnico/diagnosticos-ia/{dia_id}/validacion` | Técnico | Validar | 200 |
 | GET | `/tecnico/dispositivos/buscar` | Técnico | Buscar Dispositivo | 200 |
 | POST | `/tecnico/notificaciones-cliente/{ncl_id}/reintentar` | Técnico | Reintentar | 200 |
+| PUT | `/tecnico/ordenes/{ort_id}/danio` | Técnico | Danio Orden | 200 |
 | POST | `/tecnico/ordenes/{ort_id}/enviar` | Técnico | Enviar | 200 |
 | PUT | `/tecnico/ordenes/{ort_id}/lineas` | Técnico | Lineas | 200 |
 | GET | `/tecnico/tecnicos-disponibles` | Técnico | Tecnicos Disponibles | 200 |
@@ -98,11 +100,13 @@ Los métodos que modifican datos exigen la cabecera `X-Requested-With: DiagnostI
 - **ConfiguracionPublica**: `negocio`, `telefono`, `whatsapp`, `correo`, `direccion`, `horario`, `costo_revision`
 - **ConfirmacionDetalle**: `fecha_aceptacion`, `terminos_version`, `ip_parcial`
 - **ConfirmacionPendiente**: `id`, `correo`, `cliente`, `estado`, `fecha_expiracion`
-- **ConfirmacionPublicaSalida**: `estado`, `cliente`, `telefono`, `correo`, `equipo`, `sintomas`, `condicion`, `accesorios`, `tecnico`, `fecha`, `fecha_expiracion`, `terminos`, `taller`
+- **ConfirmacionPublicaSalida**: `estado`, `cliente`, `telefono`, `correo`, `equipo`, `sintomas`, `condicion`, `accesorios`, `danio`, `tecnico`, `fecha`, `fecha_expiracion`, `terminos`, `taller`
 - **ConfirmacionSalida**: `id`, `estado`, `correo`, `fecha_envio`, `fecha_expiracion`, `fecha_aceptacion`, `envio_estado`, `envio_error`, `formulario`, `codigo_ticket`
 - **ConsultaEntrada**: `codigo`, `ultimos4`
 - **ConsultaSalida**: `codigo`
 - **ConteoEstado**: `estado`, `total`
+- **DanioCatalogoSalida**: `id`, `nombre`
+- **DanioOrdenEntrada**: `danio_encontrado`
 - **DashboardAdminSalida**: `indicadores`, `por_estado`, `carga`, `tiempos`, `ultimos`
 - **DashboardTecnicoSalida**: `contadores`, `activos`, `confirmaciones`
 - **DetalleCompletoSalida**: `resumen`, `diagnosticos_ia`, `diagnostico_final`, `ordenes`, `notificaciones`, `historial`
@@ -142,21 +146,21 @@ Los métodos que modifican datos exigen la cabecera `X-Requested-With: DiagnostI
 - **NuevaVersionEntrada**: `copiar_vigente`
 - **Ok**: `ok`
 - **OrdenHistorialPublica**: `version`, `fecha`, `total`, `estado`
-- **OrdenPendientePublica**: `version`, `numero`, `estado`, `fecha_envio`, `fecha_respuesta`, `total`, `costo_revision`, `lineas`, `anterior`
-- **OrdenPublica**: `version`, `numero`, `estado`, `fecha_envio`, `fecha_respuesta`, `total`, `costo_revision`, `lineas`
-- **OrdenSalida**: `id`, `numero`, `version`, `estado`, `cliente`, `identificacion`, `fecha_creacion`, `fecha_envio`, `fecha_respuesta`, `costo_revision`, `total`, `lineas`
+- **OrdenPendientePublica**: `version`, `numero`, `estado`, `fecha_envio`, `fecha_respuesta`, `total`, `costo_revision`, `lineas`, `danio_reportado`, `danio_encontrado`, `anterior`
+- **OrdenPublica**: `version`, `numero`, `estado`, `fecha_envio`, `fecha_respuesta`, `total`, `costo_revision`, `lineas`, `danio_reportado`, `danio_encontrado`
+- **OrdenSalida**: `id`, `numero`, `version`, `estado`, `cliente`, `identificacion`, `fecha_creacion`, `fecha_envio`, `fecha_respuesta`, `costo_revision`, `total`, `lineas`, `danio_reportado`, `danio_encontrado`
 - **Pagina_TicketFila_**: `elementos`, `total`, `pagina`, `tamano`
 - **PerfilEntrada**: `nombres`, `primer_apellido`, `segundo_apellido`, `correo`
 - **Permiso**: `permitido`, `motivo`
 - **PermisosTicket**: `avanzar`, `siguiente_estado`, `solicitar_ia`, `editar_diagnostico`, `crear_orden`, `editar_fechas`, `reasignar`
 - **ReasignacionEntrada**: `tecnico_id`
-- **RecepcionIngreso**: `sintomas`, `condicion`, `accesorios`, `tecnico_id`
+- **RecepcionIngreso**: `sintomas`, `condicion`, `accesorios`, `tecnico_id`, `danio_id`, `danio_otro`
 - **RecuperacionSalida**: `nombres`, `usuario`
 - **ReferenciaSalida**: `tipo`, `titulo`, `url`, `fuente`
 - **RespuestaOrdenEntrada**: `decision`
 - **RestablecerContrasenaEntrada**: `nueva`, `confirmacion`, `token`
 - **RolUsuario**: string
-- **SeguimientoSalida**: `codigo`, `nombre_cliente`, `estado`, `equipo`, `etapas`, `orden_pendiente`, `historial_ordenes`, `version_aceptada`, `cancelacion`, `consultado`
+- **SeguimientoSalida**: `codigo`, `nombre_cliente`, `estado`, `equipo`, `etapas`, `orden_pendiente`, `historial_ordenes`, `version_aceptada`, `cancelacion`, `consultado`, `danio_reportado`, `danio_encontrado`
 - **SolicitudIAEntrada**: `tipo`, `imagenes`
 - **SolicitudRecuperacionEntrada**: `identificador`
 - **TecnicoCreadoSalida**: `tecnico`, `contrasena_provisional`, `correo_enviado`
@@ -165,7 +169,7 @@ Los métodos que modifican datos exigen la cabecera `X-Requested-With: DiagnostI
 - **TecnicoSalida**: `id`, `usuario`, `nombres`, `primer_apellido`, `segundo_apellido`, `nombre_completo`, `correo`, `foto_url`, `especialidades`, `tickets_activos`, `estado`
 - **TerminosSalida**: `version`, `fecha_vigencia`, `contenido`
 - **TicketCreadoSalida**: `codigo`
-- **TicketDetalle**: `codigo`, `estado`, `fecha_ingreso`, `cliente`, `equipo`, `sintomas`, `condicion`, `accesorios`, `tecnico`, `tipo_id`, `etapas`, `fotos`, `confirmacion`, `cancelacion`, `tiene_diagnostico_final`, `estado_ultima_orden`, `permisos`
+- **TicketDetalle**: `codigo`, `estado`, `fecha_ingreso`, `cliente`, `equipo`, `sintomas`, `condicion`, `accesorios`, `danio_reportado`, `tecnico`, `tipo_id`, `etapas`, `fotos`, `confirmacion`, `cancelacion`, `tiene_diagnostico_final`, `estado_ultima_orden`, `permisos`
 - **TicketFila**: `codigo`, `estado`, `cliente`, `equipo`, `tipo`, `serial`, `tecnico`, `fecha_ingreso`
 - **TiempoEstado**: `estado`, `segundos`
 - **TipoAnalisisIA**: string
