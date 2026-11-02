@@ -11,6 +11,7 @@ import {
   useBuscarSerial,
   useConfirmacion,
   useCrearConfirmacion,
+  useDanios,
   useDisponibles,
   useGuardarIngreso,
   useMarcas,
@@ -39,6 +40,7 @@ import { cuentaRegresiva, fecha, fechaHora } from "@/lib/formato";
 import { correo, identificacion, telefono } from "@/lib/validaciones";
 
 const OTRA_MARCA = "otra";
+const OTRO_DANIO = "otro";
 const ZONAS = [
   { posicion: 1, zona: "Vista general" },
   { posicion: 2, zona: "Zona afectada" },
@@ -57,18 +59,21 @@ const esquema = z
     modelo: z.string().trim().max(120),
     color: z.string().trim().max(40),
     serial: z.string().trim().max(100),
+    danio: z.string().min(1, "Elige el daño reportado."),
+    danioOtro: z.string().trim().max(255),
     sintomas: z.string().trim().min(10, "Describe los síntomas con al menos 10 caracteres."),
     condicion: z.string().trim().max(2000),
     accesorios: z.string().trim().max(1000),
     tecnico: z.string().min(1, "Elige el técnico responsable."),
     fotos: z.array(z.object({ posicion: z.number(), clave: z.string(), vista: z.string() })).min(1, "Agrega al menos una foto."),
   })
-  .refine((d) => d.marca !== OTRA_MARCA || d.marcaNueva.length >= 2, { message: "Escribe la nueva marca.", path: ["marcaNueva"] });
+  .refine((d) => d.marca !== OTRA_MARCA || d.marcaNueva.length >= 2, { message: "Escribe la nueva marca.", path: ["marcaNueva"] })
+  .refine((d) => d.danio !== OTRO_DANIO || d.danioOtro.length >= 3, { message: "Describe el daño que reporta el cliente.", path: ["danioOtro"] });
 type Datos = z.infer<typeof esquema>;
 
 const VACIO: Datos = {
   nombre: "", telefono: "", correo: "", identificacion: "", tipo: "", marca: "", marcaNueva: "", modelo: "", color: "",
-  serial: "", sintomas: "", condicion: "", accesorios: "", tecnico: "", fotos: [],
+  serial: "", danio: "", danioOtro: "", sintomas: "", condicion: "", accesorios: "", tecnico: "", fotos: [],
 };
 
 function aFormulario(d: Datos): Formulario {
@@ -83,7 +88,14 @@ function aFormulario(d: Datos): Formulario {
       color: nulo(d.color),
       numero_serie: nulo(d.serial),
     },
-    recepcion: { sintomas: d.sintomas, condicion: nulo(d.condicion), accesorios: nulo(d.accesorios), tecnico_id: Number(d.tecnico) },
+    recepcion: {
+      sintomas: d.sintomas,
+      condicion: nulo(d.condicion),
+      accesorios: nulo(d.accesorios),
+      tecnico_id: Number(d.tecnico),
+      danio_id: d.danio && d.danio !== OTRO_DANIO ? Number(d.danio) : null,
+      danio_otro: d.danio === OTRO_DANIO ? nulo(d.danioOtro) : null,
+    },
     fotos: d.fotos.map(({ posicion, clave }) => ({ posicion, clave })),
   };
 }
@@ -94,6 +106,8 @@ function deFormulario(f: Formulario): Datos {
     tipo: String(f.equipo.tipo_id), marca: f.equipo.marca_id ? String(f.equipo.marca_id) : OTRA_MARCA, marcaNueva: f.equipo.marca_nueva ?? "",
     modelo: f.equipo.modelo ?? "", color: f.equipo.color ?? "", serial: f.equipo.numero_serie ?? "", sintomas: f.recepcion.sintomas,
     condicion: f.recepcion.condicion ?? "", accesorios: f.recepcion.accesorios ?? "", tecnico: String(f.recepcion.tecnico_id),
+    danio: f.recepcion.danio_id ? String(f.recepcion.danio_id) : f.recepcion.danio_otro ? OTRO_DANIO : "",
+    danioOtro: f.recepcion.danio_otro ?? "",
     fotos: f.fotos.map((x) => ({ posicion: x.posicion, clave: x.clave, vista: "" })),
   };
 }
@@ -282,7 +296,16 @@ function SeccionEquipo({ f }: SeccionProps) {
     <Panel titulo={<><Numero n={2} />Equipo</>} subtitulo="Identificación del dispositivo">
       <div className="grid gap-4 sm:grid-cols-2">
         <Campo etiqueta="Tipo" error={errors.tipo?.message}>
-          <Selector {...f.register("tipo", { onChange: () => f.setValue("tecnico", "") })}>
+          <Selector
+            {...f.register("tipo", {
+              onChange: () => {
+                // El tecnico y el danio dependen del tipo de equipo
+                f.setValue("tecnico", "");
+                f.setValue("danio", "");
+                f.setValue("danioOtro", "");
+              },
+            })}
+          >
             <option value="">Elige el tipo</option>
             {tipos.data?.map((t) => (
               <option key={t.id} value={t.id}>
@@ -359,6 +382,8 @@ function SeccionRecepcion({ f }: SeccionProps) {
   const { errors } = f.formState;
   const tipo = f.watch("tipo");
   const disponibles = useDisponibles(tipo ? Number(tipo) : undefined);
+  const danios = useDanios(tipo ? Number(tipo) : undefined);
+  const danio = f.watch("danio");
   useEffect(() => {
     const yo = disponibles.data?.find((d) => d.es_usted);
     if (yo && !f.getValues("tecnico")) f.setValue("tecnico", String(yo.id));
@@ -366,6 +391,29 @@ function SeccionRecepcion({ f }: SeccionProps) {
   return (
     <Panel titulo={<><Numero n={3} />Recepción</>} subtitulo="Condiciones y técnico responsable">
       <div className="grid gap-4">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Campo
+            etiqueta="Daño reportado"
+            error={errors.danio?.message}
+            ayuda={!tipo ? "Elige primero el tipo de equipo" : "Si no está en la lista, elige “Otro daño” y escríbelo"}
+            className={danio === OTRO_DANIO ? undefined : "sm:col-span-2"}
+          >
+            <Selector disabled={!tipo} {...f.register("danio", { onChange: () => f.setValue("danioOtro", "") })}>
+              <option value="">{tipo ? "Elige el daño" : "Elige primero el tipo de equipo"}</option>
+              {danios.data?.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.nombre}
+                </option>
+              ))}
+              {tipo && <option value={OTRO_DANIO}>Otro daño…</option>}
+            </Selector>
+          </Campo>
+          {danio === OTRO_DANIO && (
+            <Campo etiqueta="Describe el daño" error={errors.danioOtro?.message}>
+              <Entrada maxLength={255} placeholder="Ej.: No reconoce el cargador" {...f.register("danioOtro")} />
+            </Campo>
+          )}
+        </div>
         <Campo etiqueta="Síntomas reportados" error={errors.sintomas?.message}>
           <AreaTexto rows={3} {...f.register("sintomas")} />
         </Campo>

@@ -22,6 +22,7 @@ import type {
   EstadoReparacion,
   Formulario,
   Historial,
+  DanioCatalogo,
   Marca,
   NotificacionCliente,
   Orden,
@@ -126,6 +127,16 @@ export function useTipos() {
 
 export function useMarcas() {
   return useQuery({ queryKey: ["marcas"], queryFn: () => api.get<Marca[]>("/catalogos/marcas"), staleTime: 600_000 });
+}
+
+/** Danios comunes del tipo de equipo (catalogo de la migracion 0004). */
+export function useDanios(tipoId: number | undefined) {
+  return useQuery({
+    queryKey: ["danios", tipoId],
+    queryFn: () => api.get<DanioCatalogo[]>(`/catalogos/danios?tipo=${tipoId}`),
+    enabled: Boolean(tipoId),
+    staleTime: 3_600_000,
+  });
 }
 
 export function useBandeja(habilitado: boolean) {
@@ -351,6 +362,17 @@ export function useGuardarLineas(codigo: string) {
   const cliente = useQueryClient();
   return useMutation({
     mutationFn: ({ id, lineas }: { id: number; lineas: LineaEditable[] }) => api.put<Orden>(`/tecnico/ordenes/${id}/lineas`, { lineas }),
+    onSuccess: (orden) =>
+      cliente.setQueryData<Orden[]>(["ticket", codigo, "ordenes"], (actuales) => actuales?.map((o) => (o.id === orden.id ? orden : o))),
+  });
+}
+
+/** Danio de la orden: null si se confirmo el reportado al ingreso; texto si se encontro otro. */
+export function useGuardarDanioOrden(codigo: string) {
+  const cliente = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, danio }: { id: number; danio: string | null }) =>
+      api.put<Orden>(`/tecnico/ordenes/${id}/danio`, { danio_encontrado: danio }),
     onSuccess: (orden) =>
       cliente.setQueryData<Orden[]>(["ticket", codigo, "ordenes"], (actuales) => actuales?.map((o) => (o.id === orden.id ? orden : o))),
   });

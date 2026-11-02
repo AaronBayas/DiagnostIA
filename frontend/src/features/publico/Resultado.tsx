@@ -131,6 +131,26 @@ function Progreso({ s }: { s: Seguimiento }) {
 const FONDO_CAMBIO = { NUEVA: "bg-exito-fondo", MODIFICADA: "bg-advertencia-fondo", ELIMINADA: "" } as const;
 const TEXTO_CAMBIO = { NUEVA: "Nueva", MODIFICADA: "Modificada", ELIMINADA: "Eliminada" } as const;
 
+/** Danio del equipo en lenguaje del cliente: lo que reporto y lo que encontro el tecnico, si fue otro. */
+function DanioPublico({ reportado, encontrado }: { reportado?: string | null; encontrado?: string | null }) {
+  if (!reportado && !encontrado) return null;
+  return (
+    <div className="mt-4 rounded-panel bg-superficie-2 p-4">
+      <p className="font-semibold text-titulo">Daño de tu equipo</p>
+      <dl className="mt-2 grid gap-2 sm:grid-cols-2">
+        <div>
+          <dt className="text-sm text-suave">Lo que nos reportaste</dt>
+          <dd className="text-base text-titulo">{reportado ?? "No se registró al ingreso"}</dd>
+        </div>
+        <div>
+          <dt className="text-sm text-suave">Lo que encontramos al revisarlo</dt>
+          <dd className="text-base font-medium text-titulo">{encontrado ?? "Confirmamos el daño que nos reportaste"}</dd>
+        </div>
+      </dl>
+    </div>
+  );
+}
+
 function TablaOrden({ orden }: { orden: OrdenPublica }) {
   return (
     <div className="-mx-1 overflow-x-auto">
@@ -189,6 +209,7 @@ function OrdenPendienteTarjeta({ orden }: { orden: OrdenPendiente }) {
       <p className="mt-1 text-sm text-suave">
         Orden de trabajo <span className="codigo">{orden.numero}</span> · enviada el {fechaHora(orden.fecha_envio)}
       </p>
+      <DanioPublico reportado={orden.danio_reportado} encontrado={orden.danio_encontrado} />
       <div className="mt-4">
         <TablaOrden orden={orden} />
       </div>
@@ -331,6 +352,8 @@ function Lateral({ s }: { s: Seguimiento }) {
           <DatoFila etiqueta="Color">{s.equipo.color ?? "No indicado"}</DatoFila>
           <DatoFila etiqueta="Serial">{s.equipo.serial ? <span className="codigo">{s.equipo.serial}</span> : "No registrado"}</DatoFila>
           <DatoFila etiqueta="Ingreso">{fecha(s.equipo.fecha_ingreso)}</DatoFila>
+          {s.danio_reportado && <DatoFila etiqueta="Daño que reportaste">{s.danio_reportado}</DatoFila>}
+          {s.danio_encontrado && <DatoFila etiqueta="Daño que encontramos">{s.danio_encontrado}</DatoFila>}
         </dl>
       </Panel>
       <BotonWhatsApp codigo={s.codigo} bloque />

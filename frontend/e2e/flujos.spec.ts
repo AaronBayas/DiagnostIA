@@ -19,6 +19,7 @@ async function registrarIngreso(page: Page, serial: string): Promise<string> {
   await page.getByLabel("Marca", { exact: true }).click();
   await page.getByRole("option", { name: "Lenovo" }).click();
   await page.getByRole("textbox", { name: /^Número de serie/ }).fill(serial);
+  await page.getByLabel("Daño reportado").selectOption({ label: "No enciende" });
   await page.getByLabel("Síntomas reportados").fill("No enciende y la pantalla queda negra");
   await expect(page.getByLabel("Técnico responsable")).not.toHaveValue("");
   await page.getByLabel("Foto: Vista general").setInputFiles(FOTO);

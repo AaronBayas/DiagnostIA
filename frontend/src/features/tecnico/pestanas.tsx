@@ -1,4 +1,4 @@
-import { Bot, Check, FileText, Link2Off, Lock, Plus, Save, Send, Sparkles, Trash2 } from "lucide-react";
+import { Bot, Check, Copy, FileText, Link2Off, Lock, Plus, Save, Send, Sparkles, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 
@@ -9,6 +9,7 @@ import {
   useDiagnosticoFinal,
   useDiagnosticosIA,
   useEnviarOrden,
+  useGuardarDanioOrden,
   useGuardarFinal,
   useGuardarLineas,
   useHistorial,
@@ -37,7 +38,7 @@ import {
   cx,
   useAvisos,
 } from "@/design-system";
-import { HistorialAnalisis, LineasOrden, RegistroAvisos, TarjetaAnalisis, VistaHistorial } from "@/features/shared/detalle";
+import { DanioOrden, HistorialAnalisis, LineasOrden, RegistroAvisos, TarjetaAnalisis, VistaHistorial } from "@/features/shared/detalle";
 import { NOMBRE_ITEM } from "@/lib/estados";
 import { dinero, fechaHora } from "@/lib/formato";
 import { aDecimal, MENSAJE_PRECIO, PATRON_PRECIO } from "@/lib/validaciones";
@@ -363,6 +364,7 @@ function OrdenEnviada({ orden }: { orden: Orden }) {
       }
     >
       <CabeceraOrden orden={orden} />
+      <DanioOrden orden={orden} />
       {orden.estado === "ENVIADA" && (
         <div className="mb-4">
           <Alerta tono="advertencia">Esperando la respuesta del cliente desde {fechaHora(orden.fecha_envio)}.</Alerta>
@@ -395,6 +397,33 @@ function EditorOrden({ orden, t }: { orden: Orden; t: TicketDetalle }) {
   const total = totalEnVivo(lineas);
   const normalizadas = () => lineas.map((l) => ({ ...l, cantidad: aDecimal(l.cantidad), precio_unitario: aDecimal(l.precio_unitario), descripcion: l.descripcion.trim() }));
 
+  // Danio de la orden: se confirma el reportado al ingreso o se describe el que se encontro (guardado con 800 ms de espera)
+  const guardarDanio = useGuardarDanioOrden(t.codigo);
+  const final = useDiagnosticoFinal(t.codigo);
+  const [otroDanio, setOtroDanio] = useState(Boolean(orden.danio_encontrado));
+  const [textoDanio, setTextoDanio] = useState(orden.danio_encontrado ?? "");
+  const valorDanio = otroDanio ? textoDanio.trim() || null : null;
+  const danioPendiente = otroDanio && !textoDanio.trim();
+  const danioGuardado = orden.danio_encontrado ?? null;
+  const { mutate: mutarDanio } = guardarDanio;
+  useEffect(() => {
+    if (danioPendiente || valorDanio === danioGuardado) return;
+    const id = window.setTimeout(() => mutarDanio({ id: orden.id, danio: valorDanio }), 800);
+    return () => window.clearTimeout(id);
+  }, [valorDanio, danioPendiente, danioGuardado, orden.id, mutarDanio]);
+
+  const confirmarEnvio = async () => {
+    try {
+      if (valorDanio !== danioGuardado) await guardarDanio.mutateAsync({ id: orden.id, danio: valorDanio });
+      await guardar.mutateAsync({ id: orden.id, lineas: normalizadas() });
+      await envio.mutateAsync(orden.id);
+      avisos.mostrar("Orden de trabajo enviada. Avisos en cola por WhatsApp y correo.");
+    } catch (error) {
+      avisos.mostrar((error as Error).message, "peligro");
+    }
+    setEnviar(false);
+  };
+
   // Guardado automatico con 800 ms de espera
   useEffect(() => {
     if (!sucio || !todasValidas) return;
@@ -407,11 +436,57 @@ function EditorOrden({ orden, t }: { orden: Orden; t: TicketDetalle }) {
     setLineas((ls) => ls.map((l, j) => (j === i ? { ...l, ...cambio } : l)));
     setSucio(true);
   };
-  const motivoEnvio = !t.tiene_diagnostico_final ? "Registra el diagnóstico final" : !todasValidas ? "Completa las líneas: descripción, cantidad y precio" : null;
+  const motivoEnvio = !t.tiene_diagnostico_final
+    ? "Registra el diagnóstico final"
+    : danioPendiente
+      ? "Describe el daño encontrado o marca que se confirmó el reportado"
+      : !todasValidas
+        ? "Completa las líneas: descripción, cantidad y precio"
+        : null;
 
   return (
     <Panel titulo={`Versión ${orden.version} · Borrador`} subtitulo={guardar.isPending ? "Guardando…" : sucio ? "Cambios sin guardar" : "Borrador guardado"}>
       <CabeceraOrden orden={orden} />
+      <section aria-labelledby={`danio-${orden.id}`} className="mb-5 rounded-panel border border-borde-suave bg-superficie-2 p-4">
+        <h3 id={`danio-${orden.id}`} className="text-h3 font-semibold text-titulo">
+          Daño del equipo
+        </h3>
+        <p className="mt-1 text-base text-suave">
+          Reportado al ingreso: <span className="font-medium text-titulo">{orden.danio_reportado ?? "No se registró al ingreso"}</span>
+        </p>
+        <fieldset className="mt-3 flex flex-col gap-2 sm:flex-row sm:gap-6">
+          <legend className="sr-only">Resultado de la revisión</legend>
+          <label className="inline-flex items-center gap-2 text-base text-titulo">
+            <input type="radio" name={`danio-${orden.id}`} className="size-4 accent-acento" checked={!otroDanio} onChange={() => setOtroDanio(false)} />
+            Se confirmó el daño reportado
+          </label>
+          <label className="inline-flex items-center gap-2 text-base text-titulo">
+            <input type="radio" name={`danio-${orden.id}`} className="size-4 accent-acento" checked={otroDanio} onChange={() => setOtroDanio(true)} />
+            Se encontró otro daño
+          </label>
+        </fieldset>
+        {otroDanio && (
+          <div className="mt-3 flex flex-col gap-2">
+            <Campo
+              etiqueta="Daño encontrado"
+              ayuda="El cliente lo verá en la orden de trabajo, junto al daño que reportó."
+              error={danioPendiente ? "Describe el daño que encontraste." : undefined}
+            >
+              <AreaTexto rows={2} maxLength={2000} value={textoDanio} placeholder="Ej.: Placa madre en corto por humedad" onChange={(e) => setTextoDanio(e.target.value)} />
+            </Campo>
+            {final.data?.danio && textoDanio.trim() !== final.data.danio && (
+              <div>
+                <Boton variante="texto" tamano="sm" icono={Copy} onClick={() => setTextoDanio(final.data?.danio ?? "")}>
+                  Usar el daño del diagnóstico final
+                </Boton>
+              </div>
+            )}
+          </div>
+        )}
+        <p className="mt-2 text-sm text-suave" aria-live="polite">
+          {guardarDanio.isPending ? "Guardando el daño…" : guardarDanio.error ? guardarDanio.error.message : ""}
+        </p>
+      </section>
       <div className="flex flex-col gap-3">
         {lineas.map((l, i) => {
           const v = validez[i];
@@ -483,19 +558,8 @@ function EditorOrden({ orden, t }: { orden: Orden; t: TicketDetalle }) {
         alCerrar={() => setEnviar(false)}
         titulo="Enviar orden de trabajo"
         textoConfirmar="Confirmar envío"
-        cargando={envio.isPending || guardar.isPending}
-        alConfirmar={() =>
-          guardar.mutate(
-            { id: orden.id, lineas: normalizadas() },
-            {
-              onSuccess: () =>
-                envio.mutate(orden.id, {
-                  onSuccess: () => (setEnviar(false), avisos.mostrar("Orden de trabajo enviada. Avisos en cola por WhatsApp y correo.")),
-                  onError: (e) => (setEnviar(false), avisos.mostrar(e.message, "peligro")),
-                }),
-            },
-          )
-        }
+        cargando={envio.isPending || guardar.isPending || guardarDanio.isPending}
+        alConfirmar={() => void confirmarEnvio()}
       >
         Se enviará la versión {orden.version}. Quedará bloqueada y el cliente recibirá por WhatsApp y correo un aviso con el enlace para revisarla y aceptarla o rechazarla.
       </DialogoConfirmar>

@@ -232,6 +232,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/catalogos/danios": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Danios
+         * @description Danios comunes del tipo de equipo, para el ingreso.
+         */
+        get: operations["danios_api_v1_catalogos_danios_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/notificaciones": {
         parameters: {
             query?: never;
@@ -865,6 +885,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tecnico/ordenes/{ort_id}/danio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Danio Orden */
+        put: operations["danio_orden_api_v1_tecnico_ordenes__ort_id__danio_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tecnico/ordenes/{ort_id}/enviar": {
         parameters: {
             query?: never;
@@ -1317,6 +1354,8 @@ export interface components {
             condicion: string | null;
             /** Accesorios */
             accesorios: string | null;
+            /** Danio */
+            danio?: string | null;
             /** Tecnico */
             tecnico: string | null;
             /** Fecha */
@@ -1369,6 +1408,21 @@ export interface components {
             estado: components["schemas"]["EstadoReparacion"];
             /** Total */
             total: number;
+        };
+        /** DanioCatalogoSalida */
+        DanioCatalogoSalida: {
+            /** Id */
+            id: number;
+            /** Nombre */
+            nombre: string;
+        };
+        /**
+         * DanioOrdenEntrada
+         * @description Vacio si se confirmo el danio reportado al ingreso; con texto si se encontro otro danio.
+         */
+        DanioOrdenEntrada: {
+            /** Danio Encontrado */
+            danio_encontrado?: string | null;
         };
         /** DashboardAdminSalida */
         DashboardAdminSalida: {
@@ -1804,6 +1858,10 @@ export interface components {
             costo_revision: string;
             /** Lineas */
             lineas: components["schemas"]["LineaPublica"][];
+            /** Danio Reportado */
+            danio_reportado?: string | null;
+            /** Danio Encontrado */
+            danio_encontrado?: string | null;
             anterior: components["schemas"]["OrdenPublica"] | null;
         };
         /** OrdenPublica */
@@ -1823,6 +1881,10 @@ export interface components {
             costo_revision: string;
             /** Lineas */
             lineas: components["schemas"]["LineaPublica"][];
+            /** Danio Reportado */
+            danio_reportado?: string | null;
+            /** Danio Encontrado */
+            danio_encontrado?: string | null;
         };
         /** OrdenSalida */
         OrdenSalida: {
@@ -1852,6 +1914,10 @@ export interface components {
             total: string;
             /** Lineas */
             lineas: components["schemas"]["LineaSalida"][];
+            /** Danio Reportado */
+            danio_reportado: string | null;
+            /** Danio Encontrado */
+            danio_encontrado: string | null;
         };
         /** Pagina[TicketFila] */
         Pagina_TicketFila_: {
@@ -1910,6 +1976,10 @@ export interface components {
             accesorios?: string | null;
             /** Tecnico Id */
             tecnico_id: number;
+            /** Danio Id */
+            danio_id?: number | null;
+            /** Danio Otro */
+            danio_otro?: string | null;
         };
         /** RecuperacionSalida */
         RecuperacionSalida: {
@@ -1972,6 +2042,10 @@ export interface components {
              * Format: date-time
              */
             consultado: string;
+            /** Danio Reportado */
+            danio_reportado?: string | null;
+            /** Danio Encontrado */
+            danio_encontrado?: string | null;
         };
         /** SolicitudIAEntrada */
         SolicitudIAEntrada: {
@@ -2081,6 +2155,8 @@ export interface components {
             condicion: string | null;
             /** Accesorios */
             accesorios: string | null;
+            /** Danio Reportado */
+            danio_reportado: string | null;
             tecnico: components["schemas"]["UsuarioResumen"];
             /** Tipo Id */
             tipo_id: number;
@@ -2596,6 +2672,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MarcaSalida"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    danios_api_v1_catalogos_danios_get: {
+        parameters: {
+            query: {
+                tipo: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DanioCatalogoSalida"][];
                 };
             };
             /** @description Validation Error */
@@ -3869,6 +3976,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["LineasEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrdenSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    danio_orden_api_v1_tecnico_ordenes__ort_id__danio_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ort_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DanioOrdenEntrada"];
             };
         };
         responses: {
