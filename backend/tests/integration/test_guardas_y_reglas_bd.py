@@ -108,6 +108,17 @@ def _sql(url: str) -> psycopg.Connection[Any]:
             "UPDATE TRA_ORDENES_TRABAJO SET ORT_ESTADO_ORDEN = 'BORRADOR', ORT_FECHA_ENVIO = NULL, ORT_FECHA_RESPUESTA = NULL WHERE ORT_ESTADO_ORDEN = 'ACEPTADA'",
         ),
         ("DG026", "UPDATE TRA_ORDENES_TRABAJO_DETALLE SET ODT_PRECIO_UNITARIO = 1"),
+        # Migracion 0004: una version enviada no cambia su danio; el danio del catalogo es del tipo del equipo
+        (
+            "DG021",
+            "UPDATE TRA_ORDENES_TRABAJO SET ORT_DANIO_ENCONTRADO = 'Otro daño' WHERE ORT_ESTADO_ORDEN <> 'BORRADOR'",
+        ),
+        (
+            "DG030",
+            "UPDATE TRA_TICKETS_SERVICIO SET CDA_ID = (SELECT C.CDA_ID FROM MAE_CATALOGO_DANIOS C "
+            "JOIN MAE_TIPOS_DISPOSITIVO T USING (TDI_ID) WHERE T.TDI_NOMBRE = 'Monitor' LIMIT 1), "
+            "TKT_DANIO_REPORTADO = 'x' WHERE TKT_ID = (SELECT MIN(TKT_ID) FROM TRA_TICKETS_SERVICIO)",
+        ),
     ],
 )
 async def test_reglas_de_la_base_rechazan(
