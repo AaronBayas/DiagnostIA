@@ -2,6 +2,14 @@
 
 > **Para Claude Code.** Este documento es la fuente de verdad del proyecto. Constrúyelo completo, por fases (sección 17), sin cambiar las reglas de negocio, el modelo de datos ni el alcance aprobado. Si algo no está definido aquí, elige la opción más simple que respete este documento y anótala en `docs/decisiones.md`. No uses emojis en el código, la interfaz, los mensajes ni la documentación.
 
+### Registro de cambios del documento
+
+| Versión | Fecha | Cambios |
+|:--|:--|:--|
+| 1.0 | 2026-10-27 | Especificación aprobada con la que se construyó el sistema (base de datos v5). |
+| 1.1 | 2026-11-02 | Se incorporan los cambios ya aplicados en `main`, cada uno con su registro en `docs/decisiones.md`: correo de bienvenida al técnico; marca DiagnostIA en lugar de Servitec y logo oficial en PNG (migración `0002`); rediseño del login y de la consulta del portal; recuperación de contraseña por correo y alertas de seguridad de la cuenta (migración `0003`); base de datos PostgreSQL 17 en Neon con la base local como perfil opcional. Se agregan RF-36 a RF-38, RNF-21 a RNF-23, RN-27 a RN-29, HU-31 y HU-32, CU-14 y CU-15, la sección 8.8 (cambios al modelo de datos) y las rutas de la API que faltaban. Los bloques SQL de las secciones 8.2 a 8.6 no cambian: son el contenido literal de `database/*.sql`, y los cambios posteriores van en migraciones de Alembic. |
+| 1.2 | 2026-11-05 | Se incorpora el catálogo de daños por tipo de equipo (migración `0004`), ya aplicado en Neon y fusionado en `main`: tabla `MAE_CATALOGO_DANIOS`, RF-39 y RF-40, RN-30 y RN-31, HU-33 y HU-34, regla DG030, DG021 ampliada y 2 rutas de la API. Modelo actual: 23 tablas y 233 columnas. |
+
 ---
 
 ## 0. Cómo trabajar con este documento
@@ -24,7 +32,8 @@
 | Autores | Aaron Alejandro Bayas Caicedo (@AaronBayas) · Jostin Fernando Chalan Mora (@jostin49) |
 | Tutora | Ing. Paulina Sofía Valle Oñate |
 | Producto | **DiagnostIA** (nombre del sistema) |
-| Negocio de ejemplo | **Servitec**, Centro Servicio Norte (nombre y datos salen de `MAE_CONFIGURACION_TALLER`) |
+| Negocio de ejemplo | **Servitec**, Centro Servicio Norte. El nombre visible en la interfaz, los correos y el PDF es **DiagnostIA**: sale de `MAE_CONFIGURACION_TALLER`, que la migración `0002` actualizó (sección 8.8). La sucursal conserva el nombre "Centro Servicio Norte". |
+| Repositorio | <https://github.com/AaronBayas/DiagnostIA> (rama integrada: `main`) |
 
 **Problema.** En los talleres de reparación de laptops, impresoras, CPU y monitores, el diagnóstico depende del criterio individual del técnico y el cliente no sabe en qué etapa está su equipo, salvo que llame o vaya al local.
 
@@ -59,6 +68,11 @@
 | Diagnóstico final | Decisión del técnico. Puede basarse en una sugerencia de IA o no. |
 | Estado de registro | `ACTIVO`, `INACTIVO` o `ELIMINADO`. Es el borrado lógico; existe en todas las tablas. |
 | Estado de reparación | `RECIBIDO` → `DIAGNOSTICO` → `EN_REPARACION` → `PRUEBAS` → `LISTO`, o `CANCELADO`. |
+| Enlace de recuperación | Enlace de un solo uso que llega por correo para crear una contraseña nueva cuando el personal la olvidó. Vence a los 30 minutos. |
+| Alerta de seguridad | Correo automático al personal ante un inicio de sesión desde otro equipo o red, el bloqueo de la cuenta o el cambio de la contraseña. |
+| Catálogo de daños | Lista de daños frecuentes por tipo de equipo que el técnico elige al registrar el ingreso; admite "Otro daño" con texto libre. |
+| Daño reportado / daño encontrado | Lo que se indicó al ingresar el equipo y, si difiere, lo que el técnico halló en la revisión. Ambos se muestran en la orden de trabajo. |
+| Neon | Servicio en la nube de PostgreSQL administrado donde vive la base de datos principal (sección 15). |
 
 ---
 
@@ -72,15 +86,15 @@
 | Íconos | Lucide React | Un único set de íconos, trazo 1.75. |
 | Fechas | date-fns con locale `es` | Zona `America/Guayaquil`. |
 | Backend | Python 3.12, FastAPI, Pydantic v2 | API REST bajo `/api/v1`. |
-| ORM y migraciones | SQLAlchemy 2.0 (async, psycopg 3), Alembic | La migración inicial ejecuta el SQL de la sección 8. |
-| Base de datos | PostgreSQL 16 | Nombres en mayúsculas **sin comillas**. |
-| IA | API de OpenAI, modelo GPT-4o con Structured Outputs | Modelo configurable (`OPENAI_MODEL`). |
-| Correo | SMTP (`aiosmtplib`) | Mailpit en desarrollo. |
+| ORM y migraciones | SQLAlchemy 2.0 (async, psycopg 3), Alembic | La migración `0001` ejecuta el SQL de la sección 8; `0002` a `0004` lo extienden (sección 8.8). |
+| Base de datos | PostgreSQL 17 administrado en **Neon** (AWS US East 1); PostgreSQL 16 local opcional | Nombres en mayúsculas **sin comillas**. Zona de la base `America/Guayaquil`. |
+| IA | API de OpenAI, modelo GPT-4o con Structured Outputs | Modelo configurable (`OPENAI_MODEL`); proveedor `openai` o `falso` (`IA_PROVEEDOR`). |
+| Correo | SMTP (`aiosmtplib`), STARTTLS en el puerto 587 y TLS en el 465 | Mailpit en desarrollo; Gmail (Google Workspace) con contraseña de aplicación en el entorno real. |
 | WhatsApp | WhatsApp Business Cloud API (Meta) | Proveedor de consola en desarrollo. |
 | PDF | WeasyPrint (plantilla HTML) | Orden de trabajo descargable. |
 | Contraseñas | argon2id (`argon2-cffi`) | |
 | Tareas en segundo plano | Bucle `asyncio` propio con tabla como cola | Reintentos de avisos y vencimiento de confirmaciones. |
-| Contenedores | Docker Compose: `db`, `mailpit`, `api`, `web` | |
+| Contenedores | Docker Compose: `api`, `web`, `mailpit` y `db` (perfil opcional `local`) | La API se conecta a la base de `DATABASE_URL` (Neon). |
 | Pruebas | pytest + httpx + testcontainers (backend); Vitest + Testing Library (frontend); Playwright (E2E) | |
 | Calidad | Ruff, mypy estricto (backend); ESLint, Prettier (frontend) | |
 
@@ -134,13 +148,18 @@ No se usan WebSockets.
 | RF-33 | Recibir notificaciones internas: administradores (ticket creado, finalizado, cancelado) y técnicos (ticket asignado, orden aceptada o rechazada). | Adm, Téc | Media |
 | RF-34 | Editar el propio perfil (nombres, correo, foto) y cambiar la contraseña. | Adm, Téc | Media |
 | RF-35 | Alternar tema claro y oscuro y recordar la preferencia. | Todos | Baja |
+| RF-36 | Al crear un técnico, enviarle por correo un mensaje de bienvenida con su usuario, la contraseña provisional y el enlace de ingreso; si el envío falla, crear el técnico igual y avisarlo al administrador para entregar las credenciales en persona. | Adm, Sistema | Media |
+| RF-37 | Recuperar la contraseña olvidada: pedir un enlace con el usuario o el correo y crear una contraseña nueva desde ese enlace. | Adm, Téc | Alta |
+| RF-38 | Enviar alertas de seguridad por correo al personal: inicio de sesión desde otro equipo o red, bloqueo de la cuenta por intentos fallidos y cambio de contraseña. | Sistema | Media |
+| RF-39 | Elegir el daño reportado al registrar el ingreso, de un catálogo filtrado por tipo de equipo, o escribirlo con "Otro daño". | Téc | Media |
+| RF-40 | Registrar en la orden de trabajo si se confirmó el daño reportado o se encontró otro, y mostrarlo al cliente en el portal, el correo y el PDF. | Téc, Cli | Media |
 
 ## 5. Requerimientos no funcionales
 
 | ID | Categoría | Requerimiento |
 |:--|:--|:--|
 | RNF-01 | Seguridad | Contraseñas con argon2id; nunca se guardan ni registran en texto plano. Política: mínimo 8 caracteres, al menos una letra y un número. |
-| RNF-02 | Seguridad | Sesión con JWT en cookie `HttpOnly`, `Secure` y `SameSite=Strict`; acceso 30 min y renovación 8 h; los cambios de contraseña revocan las sesiones. |
+| RNF-02 | Seguridad | Sesión con JWT en cookie `HttpOnly`, `Secure` y `SameSite=Strict`; acceso 30 min y renovación 8 h; los cambios de contraseña (incluido el restablecimiento por correo) revocan las sesiones y los enlaces de recuperación anteriores mediante el sello de `USR_FECHA_CAMBIO_CONTRASENA`. |
 | RNF-03 | Seguridad | Autorización por rol en cada endpoint (dependencias de FastAPI). El técnico solo modifica sus propios tickets. |
 | RNF-04 | Seguridad | Portal público: mensaje de error genérico (no revela qué dato falló), limitación por IP y por código, registro en `HIS_INTENTOS_ACCESO`. |
 | RNF-05 | Seguridad | Token de confirmación aleatorio de 32 bytes; solo se guarda su hash SHA-256; de un solo uso; vence según `CFG_HORAS_EXPIRACION_CIN`. |
@@ -152,13 +171,16 @@ No se usan WebSockets.
 | RNF-11 | Integridad | Reglas críticas duplicadas en servicios y en la base (triggers de la sección 8). Operaciones compuestas en una sola transacción. |
 | RNF-12 | Usabilidad | Interfaz en español de Ecuador, sin jerga técnica para el cliente, con mensajes de error que dicen cómo resolverlo. |
 | RNF-13 | Accesibilidad | WCAG 2.1 AA: contraste 4.5:1, foco visible, navegación por teclado, `aria-label` en botones con solo ícono, diálogos con `role="dialog"`, foco atrapado y cierre con Escape. Texto base 14 px; nunca menos de 12 px. |
-| RNF-14 | Diseño adaptable | Funciona de 360 px a 1920 px; el portal del cliente se diseña primero para móvil. |
+| RNF-14 | Diseño adaptable | Funciona de 360 px a 1920 px sin desborde horizontal (verificado en 360, 390, 640, 820, 1024, 1280, 1440 y 1920 px); el portal del cliente se diseña primero para móvil. |
 | RNF-15 | Mantenibilidad | Arquitectura por capas (sección 7), código limpio (sección 7.3), cobertura de pruebas del backend de al menos 80 % en servicios. |
-| RNF-16 | Portabilidad | Todo se levanta con `docker compose up`; la configuración va por variables de entorno (`.env`). |
+| RNF-16 | Portabilidad | Todo se levanta con `docker compose up`; la configuración va por variables de entorno (`.env`). La base de datos se elige con `DATABASE_URL`: Neon por defecto o la local con el perfil `local`, sin cambiar código. |
 | RNF-17 | Observabilidad | Logs estructurados JSON con `request_id`; sin datos personales ni tokens en los logs. |
 | RNF-18 | Formato | Moneda en dólares con coma decimal (`$1.234,50`); fechas `14 jun 2026 · 09:24`; zona horaria `America/Guayaquil`. |
 | RNF-19 | Compatibilidad | Últimas dos versiones de Chrome, Edge, Firefox y Safari (escritorio y móvil). |
 | RNF-20 | IA | El modelo responde en JSON validado contra un esquema estricto; la confianza se presenta como orientativa, nunca como probabilidad. |
+| RNF-21 | Seguridad | Recuperación de contraseña sin enumeración de cuentas: la solicitud responde siempre lo mismo, exista o no la cuenta. El enlace es un JWT de tipo `recuperacion`, de un solo uso, que vence a los 30 min y viaja en el fragmento de la URL (`#`); se valida con `POST` en el cuerpo, de modo que nunca queda en los registros del servidor. Como máximo un envío cada 2 min por cuenta. |
+| RNF-22 | Seguridad | Los correos de seguridad (recuperación y alertas) se envían en segundo plano, sin esperar al proveedor: no retrasan el inicio de sesión ni revelan por el tiempo de respuesta si una cuenta existe. Si el envío falla, solo queda en el registro. |
+| RNF-23 | Disponibilidad | La base de datos es un servicio administrado en la nube (Neon) con conexión cifrada (`sslmode=require`, `channel_binding=require`) y conexión directa, no el *pooler*. La base local queda como respaldo y para desarrollar sin Internet. |
 
 ---
 
@@ -190,6 +212,18 @@ Formato: *Como [rol], quiero [acción] para [beneficio].* Cada historia incluye 
   - CA1: Mientras `USR_DEBE_CAMBIAR_CONTRASENA` sea verdadero, cualquier ruta me lleva a esta pantalla.
   - CA2: La nueva contraseña cumple RNF-01, es distinta de la provisional y se confirma dos veces.
 - **HU-03. Cerrar sesión.** Como miembro del personal, quiero cerrar sesión para proteger mi cuenta en equipos compartidos.
+- **HU-31. Recuperar contraseña.** Como miembro del personal, quiero recibir por correo un enlace para crear una contraseña nueva cuando olvido la mía, sin depender del administrador.
+  - CA1: En el login, "¿Olvidaste tu contraseña?" lleva a una pantalla donde escribo mi usuario o mi correo.
+  - CA2: La respuesta es siempre "Revisa tu correo", exista o no la cuenta; solo las cuentas `ACTIVO` reciben el enlace.
+  - CA3: El enlace vence a los 30 min y sirve una sola vez; un enlace vencido o usado muestra "Este enlace ya no sirve" con "Pedir un enlace nuevo".
+  - CA4: Si pido varios enlaces seguidos, solo se envía uno cada 2 min.
+  - CA5: La nueva contraseña cumple RNF-01, es distinta de la actual y se confirma dos veces.
+  - CA6: Al guardarla se cierran mis sesiones en otros equipos, se levanta el bloqueo por intentos fallidos y recibo el correo "Tu contraseña de DiagnostIA cambió".
+- **HU-32. Alertas de seguridad.** Como miembro del personal, quiero enterarme por correo de los accesos y cambios en mi cuenta para reaccionar si no fui yo.
+  - CA1: Recibo "Nuevo inicio de sesión" cuando entro desde un navegador o una red distinta a la del último acceso exitoso; no se avisa del primer acceso registrado.
+  - CA2: Recibo "Bloqueamos temporalmente tu cuenta" una sola vez, cuando la cuenta se bloquea al quinto intento fallido.
+  - CA3: Recibo "Tu contraseña cambió" al cambiarla desde el perfil o con el enlace de recuperación; no al reemplazar la contraseña provisional del primer ingreso.
+  - CA4: Cada alerta muestra la fecha, la IP y el navegador ("Chrome en Windows") y un botón "No fui yo" que lleva a recuperar la cuenta.
 
 **Épica 2: Administración de técnicos**
 
@@ -198,6 +232,7 @@ Formato: *Como [rol], quiero [acción] para [beneficio].* Cada historia incluye 
   - CA2: Es obligatorio elegir al menos una especialidad.
   - CA3: La contraseña provisional se muestra una sola vez, con botón Copiar que copia exactamente lo mostrado (generada en el servidor, no en cada render).
   - CA4: El correo no puede repetirse, sin distinguir mayúsculas.
+  - CA5: El técnico recibe un correo de bienvenida con su usuario, la contraseña provisional y el enlace a `/login`. La vista "Técnico creado" informa si el correo salió ("Enviamos un correo de bienvenida…") o si falló ("No pudimos enviar el correo de bienvenida… Entrégale estas credenciales personalmente").
 - **HU-05. Activar e inactivar técnico.** Como administrador, quiero desactivar temporalmente a un técnico para que no reciba ingresos ni pueda entrar.
   - CA1: Un técnico con tickets activos no se puede inactivar ni eliminar; el sistema ofrece reasignarlos.
 - **HU-06. Eliminar técnico.** Como administrador, quiero quitar el acceso a un técnico que dejó el taller sin perder su historial (borrado lógico).
@@ -221,6 +256,7 @@ Formato: *Como [rol], quiero [acción] para [beneficio].* Cada historia incluye 
   - CA2: Al escribir una cédula o teléfono ya registrados, se ofrece autocompletar el cliente.
   - CA3: "Técnico responsable" solo lista técnicos activos con la especialidad del tipo elegido; por defecto, yo mismo si tengo esa especialidad.
   - CA4: La marca "Otra" abre el campo "Nueva marca", que se guarda en el catálogo al crear el ticket.
+  - CA5: El daño reportado es obligatorio en una confirmación nueva (HU-33).
 - **HU-13. Confirmación del cliente.** Como técnico, quiero enviar la copia del formulario al correo del cliente para que autorice el ingreso y acepte los términos antes de guardar.
   - CA1: "Confirmar por el cliente" se activa solo con el formulario válido.
   - CA2: Tras enviar, el formulario queda bloqueado. Si el técnico pulsa "Editar datos", la confirmación se anula y hay que enviarla otra vez.
@@ -233,6 +269,12 @@ Formato: *Como [rol], quiero [acción] para [beneficio].* Cada historia incluye 
 - **HU-15. Guardar ingreso y código.** Como técnico, quiero guardar el ingreso para generar el ticket y su código.
   - CA1: El cliente recibe por WhatsApp y correo: aviso de ingreso, código y enlace `https://<dominio>/seguimiento?codigo=<CODIGO>`.
   - CA2: Se crean las fechas estimadas por etapa y el estado inicial Recibido.
+
+- **HU-33. Daño reportado.** Como técnico, quiero elegir el daño de una lista según el tipo de equipo para registrarlo rápido y de forma uniforme.
+  - CA1: La lista muestra solo los daños del tipo elegido; sin tipo, pide elegirlo primero.
+  - CA2: Si el daño no está en la lista, "Otro daño…" abre "Describe el daño".
+  - CA3: El daño aparece en el correo y la página de confirmación del ingreso y en el resumen del ticket.
+  - CA4: Un daño de otro tipo de equipo se rechaza (`DANIO_INVALIDO`, regla DG030).
 
 **Épica 5: Diagnóstico**
 
@@ -255,6 +297,12 @@ Formato: *Como [rol], quiero [acción] para [beneficio].* Cada historia incluye 
   - CA1: Antes de decidir, veo qué significa rechazar: se cancela la reparación, se cobra el costo de revisión ($10,00) por el diagnóstico ya hecho y se coordina la devolución del equipo.
   - CA2: Cada decisión pide confirmación en un diálogo.
   - CA3: Aceptar avisa al técnico. Rechazar cancela el ticket y avisa al técnico y a los administradores.
+
+- **HU-34. Daño en la orden.** Como técnico, quiero indicar en la orden si confirmé el daño reportado o encontré otro para que el cliente sepa qué autoriza.
+  - CA1: La orden muestra "Reportado al ingreso" y las opciones "Se confirmó el daño reportado" o "Se encontró otro daño", esta última con el campo "Daño encontrado".
+  - CA2: Con "Se encontró otro daño" sin texto, el botón Enviar queda desactivado con el motivo.
+  - CA3: El cliente ve "Lo que nos reportaste" y "Lo que encontramos al revisarlo" en el portal, y el daño va en el correo y el PDF de la orden.
+  - CA4: Una versión enviada no cambia su daño; una nueva versión copia el daño encontrado de la vigente.
 
 **Épica 7: Seguimiento**
 
@@ -280,20 +328,22 @@ Formato: *Como [rol], quiero [acción] para [beneficio].* Cada historia incluye 
 | CU-02 | Gestionar técnicos | Administrador | HU-04, 05, 06 |
 | CU-03 | Reasignar ticket | Administrador | HU-07 |
 | CU-04 | Supervisar indicadores y tickets | Administrador | HU-08 a 11 |
-| CU-05 | Registrar ingreso con confirmación del cliente | Técnico, Cliente | HU-12 a 15 |
+| CU-05 | Registrar ingreso con confirmación del cliente | Técnico, Cliente | HU-12 a 15, 33 |
 | CU-06 | Solicitar y validar diagnóstico IA | Técnico, OpenAI | HU-16 a 18 |
 | CU-07 | Registrar diagnóstico final | Técnico | HU-19 |
-| CU-08 | Gestionar orden de trabajo | Técnico | HU-20, 21 |
+| CU-08 | Gestionar orden de trabajo | Técnico | HU-20, 21, 34 |
 | CU-09 | Responder orden de trabajo | Cliente | HU-22 |
 | CU-10 | Avanzar estado del ticket | Técnico | HU-23, 26 |
 | CU-11 | Consultar estado de la reparación | Cliente | HU-24, 25 |
 | CU-12 | Enviar y reintentar notificaciones | Sistema | HU-15, 20, 27 |
 | CU-13 | Gestionar perfil | Personal | HU-29 |
+| CU-14 | Recuperar contraseña | Personal | HU-31 |
+| CU-15 | Avisar eventos de seguridad de la cuenta | Sistema | HU-32 |
 
 **CU-05. Registrar ingreso con confirmación del cliente**
 - **Precondición:** técnico autenticado y activo; términos vigentes cargados.
 - **Flujo principal:**
-  1. El técnico abre "Nuevo ingreso" y completa cliente, equipo, recepción, técnico responsable y fotos.
+  1. El técnico abre "Nuevo ingreso" y completa cliente, equipo, recepción (con el daño reportado), técnico responsable y fotos.
   2. Pulsa "Confirmar por el cliente".
   3. El sistema valida, sube las fotos a almacenamiento temporal y crea `TRA_CONFIRMACIONES_INGRESO` (`PENDIENTE`, vence en 24 h).
   4. Envía el correo con la copia del formulario, los términos y el botón "Aceptar ingreso del equipo". Registra el aviso `CONFIRMACION_INGRESO`.
@@ -335,7 +385,7 @@ Formato: *Como [rol], quiero [acción] para [beneficio].* Cada historia incluye 
 - **Precondición:** ticket en Diagnóstico o En reparación, diagnóstico final registrado.
 - **Flujo principal:**
   1. El técnico abre la pestaña "Orden de trabajo"; si no hay versiones, pulsa "Crear orden de trabajo" y se crea la versión 1 en borrador, con los datos del cliente como copia.
-  2. Agrega, edita o quita líneas; el total se actualiza en vivo.
+  2. Agrega, edita o quita líneas; el total se actualiza en vivo. Indica si se confirmó el daño reportado o se encontró otro.
   3. Pulsa "Enviar orden de trabajo" y confirma en el diálogo.
   4. El sistema cambia a `ENVIADA` (bloqueada), copia el costo de revisión vigente y encola WhatsApp y correo `ORDEN_TRABAJO_ENVIADA` con el enlace de seguimiento.
 - **Flujo alternativo:**
@@ -367,6 +417,31 @@ Formato: *Como [rol], quiero [acción] para [beneficio].* Cada historia incluye 
 - **Flujo alternativo:**
   - 2a. Datos incorrectos: mensaje genérico. A los 5 fallos en 15 min, por IP o por código, se bloquea con cuenta regresiva.
 
+**CU-14. Recuperar contraseña**
+- **Precondición:** el miembro del personal no recuerda su contraseña; el correo SMTP está configurado.
+- **Flujo principal:**
+  1. En `/login` pulsa "¿Olvidaste tu contraseña?" y escribe su usuario o su correo.
+  2. El sistema busca la cuenta por usuario y, si el texto tiene `@`, por correo. Si existe, está `ACTIVO` y no se pidió otro enlace en los últimos 2 min, registra `USR_FECHA_SOLICITUD_RECUPERACION` y genera un JWT de tipo `recuperacion` con el sello de la contraseña actual, válido 30 min.
+  3. Envía en segundo plano el correo "Restablece tu contraseña de DiagnostIA" con el enlace `{url}/restablecer-contrasena#<token>`.
+  4. Responde siempre igual: "Revisa tu correo".
+  5. La persona abre el enlace; la pantalla guarda el token, lo quita de la barra de direcciones y lo valida con `POST /auth/recuperacion/validar`, que devuelve el nombre y el usuario.
+  6. Escribe y confirma la contraseña nueva y pulsa "Guardar contraseña".
+  7. En una transacción el sistema guarda el hash, marca la fecha de cambio (lo que revoca las sesiones y el propio enlace), reinicia los intentos fallidos y el bloqueo, y envía el aviso "Tu contraseña cambió".
+  8. Muestra "Tu contraseña cambió" con "Ir a iniciar sesión".
+- **Flujos alternativos:**
+  - 2a. La cuenta no existe, está inactiva o ya se envió un enlace hace menos de 2 min: no se envía nada, pero la respuesta es la misma.
+  - 5a. El enlace venció, ya se usó o no es de recuperación: "Este enlace ya no sirve" con "Pedir un enlace nuevo".
+  - 6a. La contraseña no cumple la política o es igual a la actual: error bajo el campo.
+- **Postcondición:** contraseña nueva vigente, sesiones anteriores cerradas, cuenta desbloqueada y aviso enviado.
+
+**CU-15. Avisar eventos de seguridad de la cuenta**
+- **Disparadores y condiciones:**
+  - **Inicio de sesión exitoso:** se compara la IP y el navegador (sin versión) con `USR_ULTIMA_IP` y `USR_ULTIMO_NAVEGADOR`. Si ya había un acceso registrado y alguno cambió, se envía "Nuevo inicio de sesión en tu cuenta de DiagnostIA". En todos los casos se guardan la IP y el navegador actuales.
+  - **Quinto intento fallido seguido:** al quedar bloqueada una cuenta `ACTIVO`, se envía "Bloqueamos temporalmente tu cuenta de DiagnostIA" una sola vez por bloqueo.
+  - **Cambio de contraseña** desde el perfil o por recuperación: se envía "Tu contraseña de DiagnostIA cambió". El reemplazo de la provisional (HU-02) no se avisa.
+- **Contenido:** fecha, IP y navegador del evento y el botón "No fui yo", que lleva a `/recuperar-contrasena`.
+- **Excepción:** si el correo falla, el evento sigue su curso y el error solo queda en el registro (RNF-22).
+
 **CU-02, CU-03, CU-04, CU-07, CU-12 y CU-13** siguen el patrón anterior. Su comportamiento detallado está en las pantallas (sección 10) y en las reglas (sección 9).
 
 ---
@@ -382,24 +457,31 @@ Navegador (React SPA)
 API REST FastAPI  ── /api/v1/auth, /admin, /tecnico, /publico, /confirmaciones
    │   capas: routers → servicios (casos de uso) → repositorios → modelos ORM
    │   adaptadores: OpenAI, WhatsApp, SMTP, almacenamiento, PDF
-   ├──► PostgreSQL 16 (esquema DiagnostIA v5, triggers de integridad)
+   ├──► PostgreSQL 17 en Neon, conexión TLS directa (esquema DiagnostIA v5 + migraciones 0002 a 0004)
+   │      └ alternativa: PostgreSQL 16 local en Docker (perfil `local`)
    ├──► OpenAI API (GPT-4o, Structured Outputs)
-   ├──► WhatsApp Business Cloud API / SMTP
+   ├──► WhatsApp Business Cloud API / SMTP (Mailpit en desarrollo, Gmail en el entorno real)
    └──► Almacenamiento de archivos (disco local `storage/`, intercambiable por S3)
 Trabajador en segundo plano (mismo proceso, tarea asyncio): cola de avisos, reintentos,
 vencimiento de confirmaciones, limpieza de fotos temporales.
+Correos al personal (bienvenida, recuperación y alertas de seguridad): fuera de la cola de avisos.
 ```
+
+Las fotos y los PDF se guardan en el volumen `archivos` del contenedor de la API, no en la base de datos.
 
 ### 7.2 Estructura del repositorio
 
 ```
-diagnostia/
-├── docker-compose.yml
+DiagnostIA/                        # raíz del repositorio (no hay subcarpeta diagnostia/)
+├── docker-compose.yml             # api, web, mailpit y db (perfil `local`)
+├── docker-compose.prod.yml        # producción: nginx en el puerto 80, sin Mailpit
 ├── .env.example
+├── respaldos/                     # copias de la base (pg_dump); excluida de git
 ├── README.md                      # cómo levantar todo (sección 15)
 ├── docs/
 │   ├── decisiones.md
 │   ├── DiagnostIA_Especificacion.md  # esta especificación
+│   ├── diseno/logo/               # logo original entregado por los autores
 │   └── api.md                     # generado desde OpenAPI
 ├── database/
 │   ├── 01_esquema.sql
@@ -411,6 +493,9 @@ diagnostia/
 │   ├── pyproject.toml
 │   ├── alembic.ini
 │   ├── alembic/versions/0001_esquema_inicial.py   # ejecuta database/*.sql en orden
+│   ├── alembic/versions/0002_nombre_diagnostia.py # nombre del negocio y correo de contacto
+│   ├── alembic/versions/0003_alertas_seguridad.py # columnas para alertas y recuperación
+│   ├── alembic/versions/0004_catalogo_danios.py   # catálogo de daños y daño en ticket y orden
 │   ├── app/
 │   │   ├── main.py                # crea la app, middlewares, routers, ciclo de vida
 │   │   ├── core/                  # config (pydantic-settings), seguridad, logging, errores, reloj
@@ -418,7 +503,7 @@ diagnostia/
 │   │   ├── models/                # ORM SQLAlchemy, uno por tabla (nombres en mayúsculas)
 │   │   ├── schemas/               # DTO Pydantic de entrada y salida, por módulo
 │   │   ├── repositories/          # acceso a datos; sin reglas de negocio
-│   │   ├── services/              # casos de uso; reglas de negocio; transacciones
+│   │   ├── services/              # casos de uso; reglas de negocio; transacciones (alertas.py: correos de seguridad)
 │   │   ├── domain/                # enums, máquina de estados, valores (Dinero, CodigoSeguimiento)
 │   │   ├── adapters/
 │   │   │   ├── ai/                # puerto DiagnosticoIA + OpenAIDiagnostico + FalsoDiagnostico (pruebas)
@@ -429,19 +514,20 @@ diagnostia/
 │   │   ├── api/deps.py            # sesión de BD, usuario actual, requiere_rol
 │   │   ├── workers/               # cola de avisos, vencimientos, limpieza
 │   │   ├── templates/             # correos (HTML + texto) y PDF
-│   │   └── cli.py                 # crear-admin, cargar-demo
+│   │   ├── cli.py                 # crear-admin, cargar-demo
+│   │   └── servidor.py            # arranque local en Windows (SelectorEventLoop) sin Docker
 │   └── tests/                     # unit/, integration/, e2e_api/
 └── frontend/
     ├── package.json
     ├── vite.config.ts
     ├── index.html
-    ├── public/                    # logo-servitec.png, logo-diagnostia.svg, favicon.svg
+    ├── public/                    # logo-diagnostia.png (claro), -oscuro.png, -negativo.png, favicon.png, apple-touch-icon.png, tema.js
     └── src/
         ├── main.tsx
         ├── app/                   # router, proveedores (QueryClient, Tema, Auth), layouts por rol
         ├── design-system/         # tokens.css, componentes base (Button, Field, Badge, Modal, Table…)
         ├── features/
-        │   ├── auth/              # login, cambio de contraseña
+        │   ├── auth/              # login, cambio de contraseña, recuperar y restablecer contraseña
         │   ├── admin/             # dashboard, tickets, tecnicos, perfil
         │   ├── tecnico/           # dashboard, tickets, nuevo-ingreso, detalle (pestañas), perfil
         │   ├── publico/           # seguimiento, confirmar-ingreso, terminos
@@ -497,6 +583,7 @@ diagnostia/
 - **22 tablas:** 8 maestras (`MAE_`), 12 transaccionales (`TRA_`) y 2 históricas (`HIS_`).
 - **219 columnas, 36 llaves foráneas** (una por relación del diagrama), 14 tipos `ENUM`, 7 vistas y 23 triggers.
 - Probado en PostgreSQL 16: creación completa, flujo de un ticket de punta a punta y 12 reglas que deben fallar.
+- **Estado actual (migración `0004`):** **23 tablas** (9 maestras, 12 transaccionales y 2 históricas), **233 columnas, 38 llaves foráneas**, 14 tipos `ENUM`, 7 vistas, **25 triggers** y 9 funciones (sección 8.8). Alembic agrega su tabla técnica `ALEMBIC_VERSION`, que no forma parte del modelo. Los totales de arriba corresponden a la versión 5 original.
 
 **Convenciones.** Mayúsculas sin comillas. Cada columna lleva el alias de 3 letras de su tabla. Las FK se llaman igual que la PK referida, con sufijo de rol si hay dos (`USR_ID_TECNICO`). `<ALIAS>_ESTADO` es el estado de registro. En SQLAlchemy, declara los nombres en minúsculas (`__tablename__ = "mae_usuarios"`): PostgreSQL los guarda así.
 
@@ -510,6 +597,7 @@ diagnostia/
 | `MAE_DISPOSITIVOS` | `DIS` | Maestra | Equipos identificados por tipo, marca y serie |
 | `MAE_CONFIGURACION_TALLER` | `CFG` | Maestra | Parámetros del taller (fila única) |
 | `MAE_TERMINOS_CONDICIONES` | `TYC` | Maestra | Versiones de los términos y condiciones |
+| `MAE_CATALOGO_DANIOS` | `CDA` | Maestra | Daños frecuentes por tipo de equipo (migración `0004`) |
 | `TRA_TICKETS_SERVICIO` | `TKT` | Transaccional | Orden de servicio: núcleo del modelo |
 | `TRA_IMAGENES_TICKET` | `IMG` | Transaccional | Fotos del daño (1 a 3 por ticket) |
 | `TRA_DIAGNOSTICOS_FINALES` | `DFI` | Transaccional | Diagnóstico definitivo del técnico (1:1 con el ticket) |
@@ -526,7 +614,7 @@ diagnostia/
 | `HIS_INTENTOS_ACCESO` | `HIA` | Histórica | Intentos de consulta al portal público |
 
 
-**Diferencia con el diagrama validado:** se agregó una columna, `MAE_USUARIOS.USR_FOTO_CLAVE` (foto del técnico, opcional), porque el dashboard del administrador muestra la foto de cada técnico. Agrégala también al diagrama.
+**Diferencia con el diagrama validado:** se agregó una columna, `MAE_USUARIOS.USR_FOTO_CLAVE` (foto del técnico, opcional), porque el dashboard del administrador muestra la foto de cada técnico. Agrégala también al diagrama. Las columnas añadidas después por migración (`USR_ULTIMA_IP`, `USR_ULTIMO_NAVEGADOR`, `USR_FECHA_SOLICITUD_RECUPERACION`, la tabla `MAE_CATALOGO_DANIOS` y las columnas de daño en ticket y orden) también deben figurar en el diagrama entidad-relación; ver la sección 8.8.
 
 ### 8.2 Esquema (`database/01_esquema.sql`)
 
@@ -1280,6 +1368,8 @@ h) Las condiciones de garantía del servicio se comunicarán al cliente según e
 i) Al aceptar estas condiciones, el cliente declara haberlas leído y comprendido.');
 ```
 
+La semilla se conserva tal cual. La migración `0002` cambia después `CFG_NOMBRE_NEGOCIO` a `DiagnostIA` y `CFG_CORREO_CONTACTO` a `contacto@diagnostia.ec` (sección 8.8).
+
 ### 8.7 Datos de demostración (`python -m app.cli cargar-demo`)
 
 Crea, solo si `APP_ENV=development`:
@@ -1288,7 +1378,83 @@ Crea, solo si `APP_ENV=development`:
 - 8 clientes y 10 tickets repartidos en todos los estados.
 - Diagnósticos IA de ejemplo, 2 órdenes con dos versiones (una reemplazada) e historial coherente.
 
-Se crean **a través de los servicios**, no con SQL directo, para que respeten las reglas. Muestra las credenciales en consola al terminar.
+Se crean **a través de los servicios**, no con SQL directo, para que respeten las reglas. Muestra las credenciales en consola al terminar. `cargar-demo` no envía correos de bienvenida.
+
+### 8.8 Cambios al modelo de datos posteriores a la versión 5 (migraciones)
+
+El SQL de las secciones 8.2 a 8.6 se conserva sin cambios. Cada ampliación del modelo es una migración de Alembic reversible (`upgrade` y `downgrade`), que la API aplica al iniciar con `alembic upgrade head`.
+
+| Migración | Tipo de cambio | Detalle |
+|:--|:--|:--|
+| `0001_esquema_inicial` | Esquema | Ejecuta `database/01` a `05` en orden (secciones 8.2 a 8.6). |
+| `0002_nombre_diagnostia` | Datos | En `MAE_CONFIGURACION_TALLER` (fila 1): `CFG_NOMBRE_NEGOCIO = 'DiagnostIA'` y `CFG_CORREO_CONTACTO = 'contacto@diagnostia.ec'`. Solo actualiza si la fila conserva el valor original `'Servitec'`, para no pisar un cambio hecho por el taller. |
+| `0003_alertas_seguridad` | Esquema | Tres columnas nuevas en `MAE_USUARIOS`, sin llaves ni restricciones nuevas. |
+| `0004_catalogo_danios` | Esquema y datos | Tabla `MAE_CATALOGO_DANIOS` con 47 daños iniciales, dos columnas en `TRA_TICKETS_SERVICIO`, dos en `TRA_ORDENES_TRABAJO`, regla nueva DG030 y DG021 ampliada. |
+
+**Columnas agregadas a `MAE_USUARIOS` (`0003`):**
+
+| Columna | Tipo | Nulo | Propósito |
+|:--|:--|:--|:--|
+| `USR_ULTIMA_IP` | `VARCHAR(45)` | Sí | IP del último acceso exitoso (IPv4 o IPv6). Se compara en cada inicio de sesión para la alerta de nuevo acceso (RN-28). |
+| `USR_ULTIMO_NAVEGADOR` | `VARCHAR(120)` | Sí | Navegador y sistema del último acceso exitoso, sin versión ("Chrome en Windows"). |
+| `USR_FECHA_SOLICITUD_RECUPERACION` | `TIMESTAMPTZ` | Sí | Último envío de un enlace de recuperación; limita a uno cada 2 min por cuenta (RN-27). |
+
+**Entidad `MAE_USUARIOS` completa (para el diagrama entidad-relación):**
+
+| Columna | Tipo | Clave / restricción |
+|:--|:--|:--|
+| `USR_ID` | `BIGINT` identidad | PK |
+| `USR_NOMBRE_USUARIO` | `VARCHAR(50)` | Único; `^[a-z][a-z0-9]{2,49}$` |
+| `USR_NOMBRES` | `VARCHAR(100)` | Obligatorio |
+| `USR_PRIMER_APELLIDO` | `VARCHAR(60)` | Obligatorio |
+| `USR_SEGUNDO_APELLIDO` | `VARCHAR(60)` | Opcional |
+| `USR_CORREO` | `VARCHAR(255)` | Obligatorio; formato de correo; único sin distinguir mayúsculas |
+| `USR_HASH_CONTRASENA` | `VARCHAR(255)` | Obligatorio (argon2id) |
+| `USR_ROL` | `ROL_USUARIO` | Obligatorio |
+| `USR_FOTO_CLAVE` | `VARCHAR(500)` | Opcional |
+| `USR_DEBE_CAMBIAR_CONTRASENA` | `BOOLEAN` | Por defecto `TRUE` |
+| `USR_FECHA_CAMBIO_CONTRASENA` | `TIMESTAMPTZ` | Opcional; sello que revoca sesiones y enlaces |
+| `USR_INTENTOS_FALLIDOS` | `SMALLINT` | Por defecto 0; `>= 0` |
+| `USR_BLOQUEADO_HASTA` | `TIMESTAMPTZ` | Opcional |
+| `USR_ULTIMO_ACCESO` | `TIMESTAMPTZ` | Opcional |
+| `USR_ULTIMA_IP` | `VARCHAR(45)` | Opcional (`0003`) |
+| `USR_ULTIMO_NAVEGADOR` | `VARCHAR(120)` | Opcional (`0003`) |
+| `USR_FECHA_SOLICITUD_RECUPERACION` | `TIMESTAMPTZ` | Opcional (`0003`) |
+| `USR_ID_CREADOR` | `BIGINT` | FK → `MAE_USUARIOS.USR_ID` (autorrelación) |
+| `USR_ESTADO` | `ESTADO_REGISTRO` | Por defecto `ACTIVO` |
+| `USR_FECHA_CREACION` | `TIMESTAMPTZ` | Por defecto `now()` |
+| `USR_FECHA_ACTUALIZACION` | `TIMESTAMPTZ` | Por defecto `now()`; la mantiene un trigger |
+
+**Entidad nueva `MAE_CATALOGO_DANIOS` (`0004`):**
+
+| Columna | Tipo | Clave / restricción |
+|:--|:--|:--|
+| `CDA_ID` | `BIGINT` identidad | PK |
+| `TDI_ID` | `BIGINT` | FK → `MAE_TIPOS_DISPOSITIVO.TDI_ID` (`FK_CDA_TDI`); obligatorio |
+| `CDA_NOMBRE` | `VARCHAR(120)` | Obligatorio, no vacío; único por tipo sin distinguir mayúsculas (`UQ_CDA_TIPO_NOMBRE`) |
+| `CDA_ORDEN` | `SMALLINT` | Orden en la lista; por defecto 0 |
+| `CDA_ESTADO` | `ESTADO_REGISTRO` | Por defecto `ACTIVO` |
+| `CDA_FECHA_CREACION` | `TIMESTAMPTZ` | Por defecto `now()` |
+| `CDA_FECHA_ACTUALIZACION` | `TIMESTAMPTZ` | Por defecto `now()`; la mantiene un trigger |
+
+**Relaciones nuevas:** `MAE_TIPOS_DISPOSITIVO` 1:N `MAE_CATALOGO_DANIOS` y `MAE_CATALOGO_DANIOS` 1:N `TRA_TICKETS_SERVICIO` (opcional).
+
+**Datos iniciales:** 47 daños: 14 de Laptop, 11 de Impresora, 12 de CPU y 10 de Monitor.
+
+**Columnas agregadas por `0004`:**
+
+| Tabla | Columna | Tipo | Nulo | Propósito |
+|:--|:--|:--|:--|:--|
+| `TRA_TICKETS_SERVICIO` | `CDA_ID` | `BIGINT` | Sí | FK → `MAE_CATALOGO_DANIOS` (`FK_TKT_CDA`), si el daño se eligió de la lista. |
+| `TRA_TICKETS_SERVICIO` | `TKT_DANIO_REPORTADO` | `VARCHAR(255)` | Sí | Texto del daño: el nombre del catálogo o lo escrito con "Otro daño". Es nulo en los tickets anteriores a la migración. |
+| `TRA_ORDENES_TRABAJO` | `ORT_DANIO_REPORTADO` | `VARCHAR(255)` | Sí | Copia del daño del ticket al crear la versión. |
+| `TRA_ORDENES_TRABAJO` | `ORT_DANIO_ENCONTRADO` | `TEXT` | Sí | Vacío si se confirmó el reportado; con texto si se encontró otro. |
+
+**Reglas en la base:** DG030 (trigger `TRG_TKT_DANIO_DEL_TIPO`): el daño del catálogo debe ser del mismo tipo que el equipo del ticket. DG021 (en `FN_ORT_REGLAS`) ahora también impide cambiar el daño de una versión enviada.
+
+**Datos que no se guardan en tablas:** el enlace de recuperación no tiene tabla propia; es un JWT firmado que se invalida solo al cambiar `USR_FECHA_CAMBIO_CONTRASENA`. Los correos al personal (bienvenida, recuperación y alertas) tampoco se registran en `TRA_NOTIFICACIONES_CLIENTE`, que es solo para clientes.
+
+**Configuración de la base en Neon:** `ALTER DATABASE diagnostia SET timezone = 'America/Guayaquil'`, igual que la base local, porque las vistas del panel cuentan "el mes" con `date_trunc('month', now())`.
 
 ---
 
@@ -1322,6 +1488,11 @@ Se crean **a través de los servicios**, no con SQL directo, para que respeten l
 | RN-24 | Avisos al cliente: confirmación de ingreso (correo), ingreso registrado (WhatsApp y correo), cada cambio de estado (WhatsApp), orden enviada (WhatsApp y correo), equipo listo (WhatsApp y correo). Hasta 3 reintentos automáticos. |
 | RN-25 | Avisos internos: administradores activos con ticket creado, finalizado y cancelado; técnico responsable con ticket asignado (si lo asignó otro), orden aceptada y orden rechazada. |
 | RN-26 | El administrador solo consulta los tickets; su única acción sobre ellos es reasignar el técnico. |
+| RN-27 | Recuperación de contraseña: se pide con el usuario o el correo y la respuesta es siempre la misma. Solo una cuenta `ACTIVO` recibe el enlace, como máximo uno cada 2 min (`USR_FECHA_SOLICITUD_RECUPERACION`). El enlace vence a los 30 min y es de un solo uso: deja de servir al cambiar la contraseña. Restablecer reinicia los intentos fallidos y el bloqueo y revoca las demás sesiones. |
+| RN-28 | Alertas de seguridad al personal: (a) nuevo inicio de sesión si la IP o el navegador difieren del último acceso exitoso registrado; el primer acceso registrado no se avisa; (b) bloqueo de la cuenta, una vez por bloqueo y solo si la cuenta está `ACTIVO`; (c) cambio de contraseña desde el perfil o por recuperación, pero no el reemplazo de la provisional. |
+| RN-29 | Bienvenida del técnico: el correo con el usuario y la contraseña provisional se envía dentro de la petición de creación, no por la cola, porque la contraseña solo existe en claro en ese momento (RNF-01). Si falla, el técnico se crea igual y el administrador entrega las credenciales en persona. |
+| RN-30 | Daño reportado: toda confirmación de ingreso nueva exige un daño, del catálogo del tipo de equipo (DG030) o escrito con "Otro daño". El texto se guarda siempre en `TKT_DANIO_REPORTADO`, para conservar lo que vio el cliente si el catálogo cambia. Las confirmaciones pendientes creadas antes de la migración siguen siendo válidas sin daño. Si el serial ya existía con otro tipo de equipo, se guarda el texto sin el vínculo al catálogo. |
+| RN-31 | Daño en la orden: cada versión copia el daño reportado del ticket; `ORT_DANIO_ENCONTRADO` vacío significa que se confirmó. Solo se edita en borrador (DG021), y una versión nueva copia el daño encontrado de la vigente. |
 
 ---
 
@@ -1335,6 +1506,8 @@ Se crean **a través de los servicios**, no con SQL directo, para que respeten l
 |:--|:--|:--|
 | `/login` | Inicio de sesión | Público |
 | `/cambiar-contrasena` | Cambio de contraseña provisional | Personal con cambio pendiente |
+| `/recuperar-contrasena` | Solicitar el enlace de recuperación | Público |
+| `/restablecer-contrasena#<token>` | Crear una contraseña nueva desde el correo | Público con enlace |
 | `/admin` | Dashboard del administrador | Administrador |
 | `/admin/tickets` | Tickets | Administrador |
 | `/admin/tickets/:codigo` | Detalle del ticket (solo lectura + reasignar) | Administrador |
@@ -1357,7 +1530,7 @@ La raíz `/` redirige según la sesión: administrador → `/admin`; técnico �
 ### 10.2 Elementos comunes del personal
 
 **Barra lateral** (fija en escritorio y deslizable en móvil con el botón de menú):
-- Logo del negocio.
+- Logo de DiagnostIA arriba, en su versión en negativo (`logo-diagnostia-negativo.png`) porque la barra es de color.
 - Tarjeta del usuario o sucursal.
 - Navegación del rol: el ítem activo con barra lateral de acento y un contador en Tickets (los activos).
 - Al pie, avatar y nombre.
@@ -1374,13 +1547,15 @@ La raíz `/` redirige según la sesión: administrador → `/admin`; técnico �
 
 ### 10.3 Acceso
 
-**Inicio de sesión (`/login`):**
-- **Diseño:** panel izquierdo de marca (color del rol administrador, logo, lema "Cada reparación, bajo control." y texto de apoyo) y formulario a la derecha. En móvil, solo el formulario con el logo arriba.
-- **Campos:** Usuario (ícono de persona) y Contraseña (ícono de candado y botón **"Mostrar contraseña"**, que alterna la visibilidad).
+**Inicio de sesión (`/login`)**, rediseñado según la maqueta de los autores:
+- **Panel de marca** (izquierda, solo desde 1024 px): degradado azul marino (`--dg-marca-panel` a `--dg-marca-panel-2`), logo de DiagnostIA en negativo, etiqueta cian "Gestión inteligente de reparaciones", titular "Cada reparación, bajo control.", tres características con ícono (Diagnóstico asistido por IA, Seguimiento en tiempo real, Historial de reparaciones) y decoración de circuitos. De 1024 a 1439 px el titular baja a 2,5 rem y las características van en lista vertical; desde 1440 px, diseño completo.
+- **Tarjeta del formulario** (derecha): título "Bienvenido de nuevo" y "Ingresa con las credenciales asignadas por el administrador". En móvil, solo la tarjeta con el logo arriba.
+- **Campos** grandes (48 px): Usuario (ícono de persona) y Contraseña (ícono de candado y botón **"Mostrar contraseña"**, que alterna la visibilidad).
+- **"¿Olvidaste tu contraseña?"** (enlace bajo la contraseña, alineado a la derecha) → `/recuperar-contrasena`.
 - **"Ingresar"** → `POST /auth/login`.
   - Éxito: si debe cambiar la contraseña → `/cambiar-contrasena`; si no → inicio del rol.
   - Error: alerta bajo el formulario.
-  - Bloqueo: alerta con cuenta regresiva `mm:ss` y botón desactivado.
+  - Bloqueo: alerta "Acceso bloqueado temporalmente" con cuenta regresiva `mm:ss`, el enlace "crear una contraseña nueva" y el botón desactivado.
 - **"Consultar una reparación como cliente"** → `/seguimiento`.
 - Se **eliminan** del diseño de Figma el cuadro de credenciales demo y "Probar acceso provisional". En modo desarrollo se puede mostrar un aviso discreto que remite al README.
 
@@ -1389,6 +1564,17 @@ La raíz `/` redirige según la sesión: administrador → `/admin`; técnico �
 - Campos: Nueva contraseña, con indicador de requisitos que se marcan en vivo (8 caracteres, una letra, un número), y Confirmar contraseña.
 - **"Guardar y continuar"** → `POST /auth/cambiar-contrasena` → inicio del rol.
 - **"Cerrar sesión"** (enlace) → `/login`.
+
+**Recuperar contraseña (`/recuperar-contrasena`):** tarjeta centrada con el logo arriba.
+- Título "¿Olvidaste tu contraseña?" y "Escribe tu usuario o el correo de tu cuenta y te enviaremos un enlace para crear una contraseña nueva".
+- Campo **Usuario o correo**.
+- **"Enviar enlace"** → `POST /auth/recuperar` → vista **"Revisa tu correo"**: "Si los datos corresponden a una cuenta activa, te enviamos un enlace… Revisa también la carpeta de spam", el aviso "El enlace sirve una sola vez y vence en 30 minutos", **"No me llegó: intentar de nuevo"** (vuelve al formulario) y **"Volver a iniciar sesión"**.
+
+**Restablecer contraseña (`/restablecer-contrasena#<token>`)**, desde el enlace del correo:
+- Al abrirla, guarda el token del fragmento, lo quita de la barra de direcciones y lo valida con `POST /auth/recuperacion/validar`.
+- **Enlace válido:** "Crea una contraseña nueva" con "Hola, <nombre>. Elige una contraseña nueva para tu cuenta <usuario>", campos Nueva contraseña (con los requisitos en vivo) y Confirmar contraseña, **"Guardar contraseña"** → `POST /auth/restablecer` y **"Volver a iniciar sesión"**.
+- **Éxito:** "Tu contraseña cambió. Por seguridad cerramos las sesiones abiertas en otros equipos" con **"Ir a iniciar sesión"**.
+- **Enlace vencido, usado o inválido:** "Este enlace ya no sirve" con **"Pedir un enlace nuevo"** → `/recuperar-contrasena`.
 
 ### 10.4 Rol administrador (color institucional azul marino)
 
@@ -1425,7 +1611,7 @@ La raíz `/` redirige según la sesión: administrador → `/admin`; técnico �
   - **"Confirmar reasignación"** → `PATCH` → aviso `TICKET_ASIGNADO` al nuevo técnico.
 - **Stepper** de estados con fechas reales y estimadas.
 - **Pestañas** (las mismas del técnico, en solo lectura):
-  - **Resumen:** cliente (nombre, teléfono, correo, cédula o RUC), equipo (tipo, marca, modelo, color, serial), reparación (código, estado, técnico, fecha de ingreso, síntomas, estado físico, accesorios), fechas estimadas y datos de la confirmación (fecha de aceptación y versión de términos).
+  - **Resumen:** cliente (nombre, teléfono, correo, cédula o RUC), equipo (tipo, marca, modelo, color, serial), reparación (código, estado, técnico, fecha de ingreso, daño reportado, síntomas, estado físico, accesorios), fechas estimadas y datos de la confirmación (fecha de aceptación y versión de términos).
   - **Fotos:** las 3 fotos, que se amplían al hacer clic.
   - **Diagnóstico IA:** historial de análisis con su resultado y validación.
   - **Diagnóstico final.**
@@ -1448,6 +1634,7 @@ La raíz `/` redirige según la sesión: administrador → `/admin`; técnico �
   - Usuario generado en vivo (solo lectura), con la ayuda "Inicial del nombre + primer apellido + inicial del segundo apellido".
   - **"Cancelar"** → cierra.
   - **"Crear técnico"** → `POST`. Muestra la vista "Técnico creado": usuario, contraseña provisional, **"Copiar credenciales"** (copia `usuario / contraseña` y muestra "Copiado"), el aviso "Esta contraseña se mostrará una sola vez. Al ingresar por primera vez deberá cambiarla" y **"Finalizar"** → cierra y refresca la tabla.
+  - La vista informa el resultado del correo de bienvenida (RF-36): "Enviamos un correo de bienvenida con estas credenciales a <correo>" o, si falló, "No pudimos enviar el correo de bienvenida a <correo>. Entrégale estas credenciales personalmente".
 - **Diálogo "Eliminar técnico":**
   - Con tickets activos: explica que no se puede, con **"Ver sus tickets"** y **"Entendido"**.
   - Sin tickets activos: "¿Eliminar el acceso de <nombre>? Su historial se conserva", con **"Cancelar"** y **"Eliminar acceso"** (rojo) → `ELIMINADO`.
@@ -1458,7 +1645,7 @@ La raíz `/` redirige según la sesión: administrador → `/admin`; técnico �
   - **"Editar"** habilita los campos: Nombres, Primer apellido, Segundo apellido, Correo y Foto.
   - **"Guardar cambios"** → alerta de éxito.
   - **"Cancelar"** → restaura los valores.
-- **Contraseña:** Contraseña actual, Nueva y Confirmar, con **"Actualizar contraseña"**. Al terminar, cierra las demás sesiones y muestra un aviso de éxito.
+- **Contraseña:** Contraseña actual, Nueva y Confirmar, con **"Actualizar contraseña"**. Al terminar, cierra las demás sesiones, muestra un aviso de éxito y envía la alerta "Tu contraseña cambió" (RN-28).
 
 ### 10.5 Rol técnico (color verde azulado)
 
@@ -1500,6 +1687,7 @@ La raíz `/` redirige según la sesión: administrador → `/admin`; técnico �
    - Modelo, Color y Número de serie.
    - Si el serial existe, aparece el aviso "Este equipo ya ingresó antes" con **"Ver historial"**, que abre un panel lateral con sus ingresos anteriores, sin salir del formulario.
 3. **Recepción** ("Condiciones y técnico responsable"):
+   - Daño reportado, obligatorio: lista del catálogo según el tipo de equipo, con la ayuda "Si no está en la lista, elige 'Otro daño' y escríbelo". "Otro daño…" abre el campo "Describe el daño".
    - Síntomas reportados, obligatorio, mínimo 10 caracteres.
    - Estado físico y Accesorios.
    - Técnico responsable: obligatorio. Solo técnicos activos con la especialidad del tipo y su carga ("Mateo Ruiz · 3 activos"). Si no se eligió tipo, aparece desactivado con "Elige primero el tipo de equipo".
@@ -1581,6 +1769,7 @@ Las 7 pestañas, con la pestaña en la URL:
      - Estado vacío "Aún no hay una orden de trabajo".
      - **"Crear orden de trabajo"**: activo solo en Diagnóstico o En reparación y con diagnóstico final.
      - Fuera de esos estados, se muestra "Orden de trabajo bloqueada" con el motivo.
+   - **Daño de la orden:** "Reportado al ingreso: <daño>" y las opciones "Se confirmó el daño reportado" o "Se encontró otro daño", esta última con el campo "Daño encontrado" ("El cliente lo verá en la orden de trabajo, junto al daño que reportó"). Se guarda solo en el borrador, con 800 ms de espera.
    - **Barra de versiones:** pestañas "Versión N" con su insignia (Borrador, Enviada, Aceptada, Rechazada, Reemplazada).
      - **"Crear nueva versión"**: visible si la versión vigente no es borrador y el ticket lo permite. Copia las líneas a un borrador nuevo y lo selecciona.
      - No hay límite de versiones.
@@ -1611,13 +1800,14 @@ Las 7 pestañas, con la pestaña en la URL:
 - Una sola acción principal por pantalla.
 - Lenguaje simple, sin términos internos: "En reparación" y no "EN_REPARACION"; nunca "ticket": se dice "tu reparación" o "tu código".
 - Siempre visible: qué está pasando, qué tiene que hacer el cliente (si algo) y cómo pedir ayuda (botón de WhatsApp del taller).
-- Encabezado con el logo y "Seguimiento de reparación". **No hay "Cerrar sesión"**: se reemplaza por **"Consultar otro código"**.
-- Pie con el negocio, "Términos y condiciones", los créditos de los desarrolladores y "Acceso del personal".
+- Encabezado con el logo de DiagnostIA y "Seguimiento de reparación". **No hay "Cerrar sesión"**: se reemplaza por **"Consultar otro código"**.
+- Pie en una sola línea, igual en todas las páginas del portal: DiagnostIA, los créditos de los desarrolladores, "Términos y condiciones" y "Acceso del personal". La dirección y el teléfono del taller no van en el pie: se muestran en la tarjeta "Listo para retirar", y el botón "Contactar por WhatsApp" está siempre disponible.
 
-**Consulta (`/seguimiento`):**
-- **Hero:** "Consulta el estado de tu reparación", con una línea de apoyo.
-- **Guía de 3 pasos:** 1 Ingresa tu código, 2 Revisa el progreso, 3 Responde si hay una orden.
-- **Formulario:** "Código de seguimiento" (mayúsculas automáticas, 4 a 8 caracteres, se completa solo si llega `?codigo=`) y "Últimos 4 dígitos de tu teléfono" (teclado numérico).
+**Consulta (`/seguimiento`)**, rediseñada según la maqueta de los autores:
+- **Franja de portada** a todo el ancho: "Consulta el estado de tu reparación", una línea de apoyo y una ilustración de placa de circuito dibujada en SVG (visible desde 1024 px).
+- **Guía de 3 pasos** en tarjetas con ícono y descripción: 1 "Ingresa tu código" (escribe el código de seguimiento que te entregamos), 2 "Revisa el progreso" (conoce en qué etapa se encuentra tu equipo), 3 "Responde si hay una orden" (acepta o rechaza la orden de trabajo cuando te la enviemos).
+- **Formulario "Consultar estado"** con campos grandes e íconos: "Código de seguimiento" (ejemplo `K7M2Q9`, mayúsculas automáticas, 4 a 8 caracteres, se completa solo si llega `?codigo=`) y "Últimos 4 dígitos de tu teléfono" (ejemplo `1234`, teclado numérico). El botón principal usa el degradado violeta del rol cliente (`--dg-acento-degradado`).
+- **Distribución:** en menos de 1024 px, una columna con el formulario primero; de 1024 a 1439 px, los pasos a todo el ancho y debajo el código y el formulario lado a lado; desde 1440 px, el diseño de la maqueta (contenedor `--container-portal: 100rem`).
   - **"Consultar estado"** → `POST /publico/consultas` → `/seguimiento/estado`.
   - Error: tarjeta con el mensaje genérico y el número de intento ("Intento 2 de 5").
   - Bloqueo: cuenta regresiva y botón desactivado.
@@ -1647,6 +1837,7 @@ Las 7 pestañas, con la pestaña en la URL:
    - Título: "Tu autorización es necesaria" (versión 1) o "Actualizamos tu orden de trabajo" (versión 2 o posterior, con la etiqueta "Versión N").
    - Tabla: Descripción, Cantidad, Precio e Importe.
      - En versiones 2 o posteriores, las líneas **Nueva** (fondo verde suave), **Modificada** (fondo ámbar, con "Antes: 1 × $95,00") y **Eliminada** (tachada).
+   - Bloque "Daño de tu equipo": "Lo que nos reportaste" y "Lo que encontramos al revisarlo" ("Confirmamos el daño que nos reportaste" si no hubo otro).
    - "Total a autorizar", en grande.
    - **Bloque "Antes de decidir"**, siempre visible y en lenguaje claro:
      - **Si aceptas:** autorizas el total y continuamos con la reparación. Pagas al retirar tu equipo.
@@ -1657,7 +1848,7 @@ Las 7 pestañas, con la pestaña en la URL:
    - La versión reemplazada se muestra plegada debajo ("Ver versión anterior").
 5. **"Historial de órdenes de trabajo":** versión, fecha, total e insignia.
 6. **Columna lateral** (abajo en móvil):
-   - "Tu equipo": tipo, marca, modelo, color, serial enmascarado `••••JGH5` y fecha de ingreso.
+   - "Tu equipo": tipo, marca, modelo, color, serial enmascarado `••••JGH5`, fecha de ingreso, "Daño que reportaste" y, si lo hubo, "Daño que encontramos".
    - **"Contactar por WhatsApp"**: `https://wa.me/<CFG_TELEFONO_WHATSAPP>?text=Hola, consulto por mi reparación <código>`.
    - **"Consultar otro código"** → borra la sesión pública → `/seguimiento`.
 
@@ -1672,7 +1863,7 @@ Las 7 pestañas, con la pestaña en la URL:
 - **Resumen** en tarjetas:
   - Tus datos: nombre, teléfono parcial y correo.
   - Tu equipo: tipo, marca, modelo, color y serial.
-  - Lo que nos contaste: síntomas, estado físico y accesorios.
+  - Lo que nos contaste: daño reportado, síntomas, estado físico y accesorios.
   - Técnico responsable (nombre).
   - Fecha.
 - **"Términos y condiciones"**: texto completo en un panel con desplazamiento.
@@ -1701,7 +1892,19 @@ Las variables van entre `{}`. Los de WhatsApp usan plantillas aprobadas en Meta 
 | ORDEN_TRABAJO_ENVIADA | WhatsApp y correo | "Hola {nombre}. Te enviamos la orden de trabajo de tu {tipo} (versión {version}) por {total}. Revísala y acéptala o recházala aquí: {url}/seguimiento?codigo={codigo}. Si la rechazas, se cobrará {costo_revision} por la revisión." |
 | AVISO_FINALIZACION | WhatsApp y correo | "Hola {nombre}. Tu {tipo} está listo para retirar en {direccion}, de lunes a viernes de 08:30 a 18:00. Código: {codigo}." |
 
-Los correos usan una plantilla HTML sobria con el logo del negocio, sin imágenes de fondo, con versión de texto plano y pie con dirección y teléfono.
+El correo de `ORDEN_TRABAJO_ENVIADA` agrega la sección "Daño de tu equipo" y el de confirmación incluye el daño reportado. WhatsApp no cambia, porque usa plantillas aprobadas por Meta.
+
+Los correos usan una plantilla HTML sobria con el logo del negocio, sin imágenes de fondo, con versión de texto plano y pie con dirección y teléfono. El botón del correo es violeta para el cliente y azul marino para el personal.
+
+**Mensajes al personal (solo por correo, fuera de la cola de avisos):**
+
+| Mensaje | Cuándo | Asunto | Contenido |
+|:--|:--|:--|:--|
+| Bienvenida del técnico | Al crear el técnico (RN-29) | "Bienvenido a DiagnostIA · {negocio}" | Usuario y contraseña provisional, aviso de que deberá cambiarla en el primer ingreso y botón "Ingresar a DiagnostIA" → `{url}/login`. |
+| Recuperación de contraseña | Al pedir el enlace (RN-27) | "Restablece tu contraseña de DiagnostIA" | Usuario de la cuenta, botón "Crear una contraseña nueva" → `{url}/restablecer-contrasena#{token}`, fecha de vencimiento y "Si no lo pediste, ignora este correo". Detalle de la solicitud: fecha, IP y navegador. |
+| Nuevo inicio de sesión | Acceso desde otro equipo o red (RN-28 a) | "Nuevo inicio de sesión en tu cuenta de DiagnostIA" | Fecha, IP y navegador del acceso y botón "No fui yo: cambiar mi contraseña" → `{url}/recuperar-contrasena`. |
+| Cuenta bloqueada | Quinto intento fallido (RN-28 b) | "Bloqueamos temporalmente tu cuenta de DiagnostIA" | Intentos, minutos de bloqueo, detalle del último intento y botón "Crear una contraseña nueva". |
+| Contraseña cambiada | Cambio desde el perfil o por recuperación (RN-28 c) | "Tu contraseña de DiagnostIA cambió" | Aviso de que se cerraron las demás sesiones, detalle del cambio y botón "No fui yo: recuperar mi cuenta". |
 
 ---
 
@@ -1712,7 +1915,7 @@ Los correos usan una plantilla HTML sobria con el logo del negocio, sin imágene
 Interfaz de **taller técnico profesional**: precisa, tranquila y legible, con densidad de información media.
 
 **Qué evitar** (para que no se vea genérica ni "hecha con IA"):
-- degradados morado-azul;
+- degradados morado-azul (excepción aprobada por los autores: el panel de marca del login, en azul marino, y el botón principal de la consulta del portal, en violeta; ver sección 10);
 - tarjetas con sombras exageradas;
 - ilustraciones genéricas, emojis o íconos de colores mezclados;
 - textos de relleno.
@@ -1768,6 +1971,30 @@ Interfaz de **taller técnico profesional**: precisa, tranquila y legible, con d
 
 **Semánticos:** éxito `#17865F` (fondo `#E6F7EF`); advertencia `#986214` (fondo `#FFF8E8`); peligro `#C43F3F` (fondo `#FFEBEB`); información `#2563A8` (fondo `#EAF2FF`). En modo oscuro, los fondos semánticos bajan al 15 % de opacidad del color.
 
+**Ajustes de contraste aplicados (RNF-13 prevalece).** Con los valores originales, axe midió contrastes menores a 4,5:1, así que se oscurecieron estos colores de texto; los fondos no cambian:
+
+| Token | Valor original | Valor aplicado |
+|:--|:--|:--|
+| Texto suave | `#64748B` | `#56657A` |
+| Texto tenue | `#8492A4` | `#5F6B7C` |
+| Recibido (texto y punto) | `#64748B` | `#596779` |
+| En reparación (texto y punto) | `#C46B08` | `#A8560A` |
+| Listo y éxito | `#17865F` | `#14774F` |
+| Cancelado y peligro | `#C43F3F` | `#B43838` |
+| Acento del técnico en oscuro | `#2AA3AC` | `#17747C` (el valor original queda como *hover*) |
+
+**Tokens de marca agregados por los rediseños:**
+
+| Token | Claro | Oscuro | Uso |
+|:--|:--|:--|:--|
+| `--dg-marca-cian` | `#2EC5E3` | igual | Etiqueta, íconos y trazos del panel del login |
+| `--dg-marca-cian-texto` | `#0B7792` | `#5FD0E6` | Enlace "Consultar una reparación como cliente" |
+| `--dg-marca-panel` / `--dg-marca-panel-2` | `#18396A` / `#0F2547` | igual | Degradado del panel de marca del login |
+| `--dg-acento-degradado` (cliente) | `#7461C7` | `#6D5BC0` | Segundo color del botón principal del portal (4,9:1 con texto blanco) |
+| `--container-portal` | `100rem` | igual | Ancho máximo de la consulta del portal |
+
+IBM Plex Sans se carga también en peso 700 para los títulos del login y del portal.
+
 **Tipografía** (escala en rem, base 16 px del navegador):
 
 | Uso | Tamaño | Peso | Interlineado |
@@ -1790,7 +2017,7 @@ Interfaz de **taller técnico profesional**: precisa, tranquila y legible, con d
 
 **Movimiento:** 150 ms `ease-out` en *hover* y foco; 200 ms en diálogos (opacidad y escala 0,98 → 1). Se respeta `prefers-reduced-motion`.
 
-**Puntos de corte:** 640, 820, 1024 y 1280 px. La barra lateral es fija desde 1024 px.
+**Puntos de corte:** 640, 820, 1024, 1280 y 1440 px (`2xl`, agregado para el login y la consulta del portal). La barra lateral es fija desde 1024 px.
 
 ### 11.3 Componentes base (`design-system/`)
 
@@ -1809,8 +2036,13 @@ Cada componente se documenta con sus variantes y estados (normal, *hover*, foco,
 
 ### 11.4 Logos e íconos
 
-- **Logo del negocio:** `servitec-logo.png` de la exportación de Figma Make (`public/`). Va en la barra lateral, el login, el portal, los correos y el PDF. Genera también una versión SVG limpia: monograma de un monitor con una lupa y una línea de pulso, más el texto "Servitec", en `#1F3A5F` y `#0EA5C6`. Debe tener la versión clara y la oscura (texto `#E7EEF7`).
-- **Marca del producto:** "DiagnostIA", logotipo tipográfico en IBM Plex Sans 600 donde "Diagnost" va en el color del título y "IA" en el acento del rol administrador (`#27609D`), sin separación entre ambos. Isotipo simple: una lupa cuyo mango forma una línea de pulso (diagnóstico) con un punto de nodo dentro del lente (inteligencia artificial), dibujada con trazo uniforme de 2 px. Se usa en el favicon, la pestaña del navegador y el pie ("DiagnostIA · Ingeniería de software: …"). Entrégalo en SVG (`logo-diagnostia.svg`, `favicon.svg`) en versión clara y oscura, con área de respeto igual a la altura de la "I" y tamaño mínimo de 24 px.
+- **Logo oficial (aplicado):** el sistema usa una sola marca, **DiagnostIA**. El logo es el diseño entregado por los autores: engranaje, laptop con cerebro y el texto "DiagnostIA". El original está en `docs/diseno/logo/logo-diagnostia-original.png`. Se usa en PNG con fondo transparente, en tres versiones (componente `LogoDiagnostia`):
+  - `logo-diagnostia.png`, para el tema claro: "Diagnost" y el marco en azul marino `#18375F`;
+  - `logo-diagnostia-oscuro.png`, para el tema oscuro: en blanco;
+  - `logo-diagnostia-negativo.png`, sobre fondos de color (barra lateral y panel del login): engranaje en blanco.
+  - El CSS muestra la versión clara u oscura según el tema activo. El favicon (`favicon.png`) y el ícono de Apple (`apple-touch-icon.png`) se recortaron del isotipo.
+- **Dónde va:** arriba en la barra lateral, en el panel y la tarjeta del login, en el encabezado del portal, en las pantallas de recuperación de contraseña, en los correos y en el PDF. Los pies de página llevan el crédito en texto ("DiagnostIA · Ingeniería de software: …").
+- **Retirados:** el logo de Servitec (`servitec-logo.png` no estuvo disponible y su versión SVG se eliminó) y el logotipo SVG anterior de DiagnostIA (`logo-diagnostia.svg`, `favicon.svg`), que fueron la primera implementación de esta sección.
 - **Íconos:** solo Lucide, 20 px en interfaz y 16 px en línea, trazo 1.75, color heredado. Ningún emoji en ninguna parte.
 
 ---
@@ -1873,10 +2105,16 @@ Todas las respuestas son JSON. Las fechas van en ISO 8601 con zona. El dinero vi
 | POST | `/auth/refresh` | Personal | Renueva el acceso. |
 | GET | `/auth/me` | Personal | Usuario actual, rol, si debe cambiar contraseña. |
 | POST | `/auth/cambiar-contrasena` | Personal | Cambia contraseña (provisional o normal). |
+| POST | `/auth/recuperar` | Público | `{identificador}` (usuario o correo). Responde siempre `{ok: true}`; si la cuenta existe y está activa, envía el enlace. |
+| POST | `/auth/recuperacion/validar` | Público con enlace | `{token}` → `{nombres, usuario}`, o error `ENLACE_INVALIDO` (409). |
+| POST | `/auth/restablecer` | Público con enlace | `{token, nueva, confirmacion}` → cambia la contraseña y revoca las sesiones. |
+| GET | `/contadores` | Personal | Contador de tickets activos de la barra lateral. |
+| GET | `/archivos/usuarios/{id}/foto` | Personal | Foto del personal (autorizada). |
 | GET/PATCH | `/perfil` | Personal | Ver y editar el perfil. |
 | POST | `/perfil/foto` | Personal | Subir foto (multipart). |
 | GET | `/catalogos/tipos-dispositivo` | Personal | Tipos activos. |
 | GET | `/catalogos/marcas?q=` | Personal | Marcas activas. |
+| GET | `/catalogos/danios?tipo=` | Personal | Daños activos del tipo de equipo. |
 | GET | `/notificaciones` | Personal | Avisos internos (paginados) y número sin leer. |
 | POST | `/notificaciones/{id}/leer` · `/notificaciones/leer-todas` | Personal | Marcar leídas. |
 | GET | `/admin/dashboard` | Adm | Indicadores, tickets por estado, carga por técnico, tiempos y 3 últimos tickets. |
@@ -1884,7 +2122,10 @@ Todas las respuestas son JSON. Las fechas van en ISO 8601 con zona. El dinero vi
 | GET | `/admin/tickets/{codigo}` | Adm | Detalle completo (todas las pestañas). |
 | PATCH | `/admin/tickets/{codigo}/tecnico` | Adm | Reasignar. |
 | GET | `/admin/tecnicos` | Adm | Lista con especialidades y tickets activos. |
-| POST | `/admin/tecnicos` | Adm | Crear (devuelve contraseña provisional una sola vez). |
+| GET | `/admin/tecnicos/usuario-sugerido?nombres=&primer_apellido=&segundo_apellido=` | Adm | Usuario generado en vivo (RN-01). |
+| POST | `/admin/tecnicos` | Adm | Crear (devuelve la contraseña provisional una sola vez y `correo_enviado`, el resultado del correo de bienvenida). |
+| POST | `/admin/tecnicos/{id}/foto` | Adm | Subir la foto del técnico (multipart). |
+| GET | `/admin/tecnicos-disponibles?tipo=` | Adm | Técnicos activos con la especialidad y su carga, para reasignar. |
 | PATCH | `/admin/tecnicos/{id}` | Adm | Editar datos y especialidades. |
 | PATCH | `/admin/tecnicos/{id}/estado` | Adm | ACTIVO, INACTIVO o ELIMINADO. |
 | GET | `/admin/tecnicos/{id}/tickets` | Adm | Tickets activos del técnico. |
@@ -1910,6 +2151,7 @@ Todas las respuestas son JSON. Las fechas van en ISO 8601 con zona. El dinero vi
 | GET | `/tecnico/tickets/{codigo}/ordenes` | Téc | Versiones con líneas y totales. |
 | POST | `/tecnico/tickets/{codigo}/ordenes` | Téc | Crear versión (vacía o copia de la vigente). |
 | PUT | `/tecnico/ordenes/{id}/lineas` | Téc | Reemplazar líneas del borrador. |
+| PUT | `/tecnico/ordenes/{id}/danio` | Téc | Guardar el daño encontrado del borrador (vacío si se confirmó el reportado). |
 | POST | `/tecnico/ordenes/{id}/enviar` | Téc | Enviar versión. |
 | GET | `/ordenes/{id}/pdf` | Personal | PDF de una versión. |
 | GET | `/tecnico/tickets/{codigo}/notificaciones` | Téc | Registro de avisos. |
@@ -1931,11 +2173,14 @@ Todas las respuestas son JSON. Las fechas van en ISO 8601 con zona. El dinero vi
 ## 14. Seguridad
 
 - **Cookies:** `dg_access` y `dg_refresh` (`HttpOnly`, `Secure` en producción, `SameSite=Strict`); `dg_publico` limitada a `/api/v1/publico`.
-- **CSRF:** con `SameSite=Strict`, más la cabecera `X-Requested-With` obligatoria en métodos que modifican datos.
+- **CSRF:** con `SameSite=Strict`, más la cabecera `X-Requested-With: DiagnostIA` obligatoria en POST, PUT, PATCH y DELETE (sin ella, 403 `CSRF`).
+- **IP del cliente:** sale solo de `request.client.host`. Uvicorn aplica `X-Forwarded-For` únicamente si el emisor está en `FORWARDED_ALLOW_IPS` (en producción, la IP del proxy). Así no se puede falsear la IP para saltarse el bloqueo del portal (RN-23).
+- **Recuperación de contraseña:** JWT de tipo `recuperacion` firmado con `JWT_SECRETO`, que no sirve como sesión. Lleva el sello de la contraseña, vence en 30 min y viaja en el fragmento `#` (RNF-21).
+- **Alertas de seguridad:** correos de nuevo acceso, bloqueo y cambio de contraseña (RN-28), enviados sin esperar al proveedor (RNF-22).
 - **Cabeceras:** CSP restrictiva (fuentes de Google Fonts y nada más externo), `X-Content-Type-Options`, `Referrer-Policy: same-origin` y `Permissions-Policy` (cámara solo en el mismo origen).
 - **Validación:** Pydantic en la entrada; consultas parametrizadas (ORM); sanitización de texto libre en plantillas (autoescape).
 - **Archivos:** nombre generado (UUID), nunca el original; tipo verificado por firma; fuera de la carpeta pública.
-- **Secretos:** solo en `.env`, nunca en el repositorio; `.env.example` con valores ficticios.
+- **Secretos:** solo en `.env`, nunca en el repositorio; `.env.example` con valores ficticios. Esto incluye la cadena de conexión de Neon y la contraseña de aplicación del correo. Los respaldos de la base (`respaldos/`) también están excluidos de git.
 
 ---
 
@@ -1948,10 +2193,13 @@ APP_ENV=development
 APP_URL_PUBLICA=http://localhost:5173
 TZ=America/Guayaquil
 
+# Base local (perfil "local": docker compose --profile local up)
 POSTGRES_DB=diagnostia
 POSTGRES_USER=diagnostia
 POSTGRES_PASSWORD=cambia_esta_clave
-DATABASE_URL=postgresql+psycopg://diagnostia:cambia_esta_clave@db:5432/diagnostia
+# Base en Neon: cadena de "Connect" con la base diagnostia y sin pooling, con postgresql+psycopg://
+DATABASE_URL=postgresql+psycopg://USUARIO:CLAVE@ep-xxxx.us-east-1.aws.neon.tech/diagnostia?sslmode=require&channel_binding=require
+# Base local: DATABASE_URL=postgresql+psycopg://diagnostia:cambia_esta_clave@db:5432/diagnostia
 
 JWT_SECRETO=genera_64_caracteres_aleatorios
 JWT_MIN_ACCESO=30
@@ -1960,40 +2208,60 @@ JWT_HORAS_RENOVACION=8
 OPENAI_API_KEY=
 OPENAI_MODEL=gpt-4o-2024-08-06
 OPENAI_TIMEOUT_S=60
+# openai | falso (respuestas deterministas, para pruebas y demostraciones sin clave)
+IA_PROVEEDOR=openai
 
 SMTP_HOST=mailpit
 SMTP_PORT=1025
 SMTP_USUARIO=
 SMTP_CLAVE=
-SMTP_REMITENTE="Servitec <no-responder@servitec.ec>"
+SMTP_REMITENTE="DiagnostIA <no-responder@diagnostia.ec>"
 
-WHATSAPP_PROVEEDOR=consola          # consola | meta
+# consola | meta
+WHATSAPP_PROVEEDOR=consola
 WHATSAPP_TOKEN=
 WHATSAPP_PHONE_NUMBER_ID=
 
 ALMACENAMIENTO_RUTA=/app/storage
 ```
 
+**Correo real (Gmail o Google Workspace):** `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=587` (STARTTLS), `SMTP_USUARIO` = la cuenta, `SMTP_CLAVE` = una **contraseña de aplicación** de 16 caracteres (requiere la verificación en dos pasos) y `SMTP_REMITENTE` con la misma cuenta, porque Gmail no permite remitentes de dominios ajenos. El límite es de unos 500 correos al día. Con el puerto 465 se usa TLS directo.
+
+`FORWARDED_ALLOW_IPS` (sección 14) se define en Docker Compose; por defecto vale `*`, porque la API solo recibe tráfico del proxy `web`.
+
 ### 15.2 Docker Compose
 
 Servicios:
-- `db`: `postgres:16-alpine`, volumen persistente, *healthcheck* `pg_isready`.
+- `api`: imagen de Python 3.12 con WeasyPrint. Al iniciar ejecuta `alembic upgrade head` contra la base de `DATABASE_URL` y luego `uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers`. Volumen `archivos` (fotos y PDF). `DATABASE_URL` sale de `.env` (Neon); si no está definida, apunta a la base local `@db:5432`. La dependencia de `db` es opcional (`required: false`).
+- `web`: Node 22. En desarrollo ejecuta `npm run dev -- --host` (puerto 5173, proxy `/api` → `api:8000`); en producción, `nginx` sirve `dist/` y redirige `/api`. En Windows, si un cambio del frontend no aparece, reinicia el contenedor (`docker compose restart web`), porque el volumen montado no avisa los cambios.
 - `mailpit`: bandeja web en `http://localhost:8025`.
-- `api`: imagen de Python 3.12 con WeasyPrint. Al iniciar ejecuta `alembic upgrade head` y luego `uvicorn app.main:app --host 0.0.0.0 --port 8000`. Depende de `db` sano. Volumen `storage`.
-- `web`: Node 22. En desarrollo ejecuta `npm run dev -- --host` (puerto 5173, proxy `/api` → `api:8000`); en producción, `nginx` sirve `dist/` y redirige `/api`.
+- `db` (perfil **`local`**, no arranca por defecto): `postgres:16-alpine` con `TZ=America/Guayaquil`, volumen persistente `datos_bd` y *healthcheck* `pg_isready`. Sirve para desarrollar sin Internet y como respaldo.
+
+**Base de datos en la nube (Neon):** proyecto `neon-purple-car`, rama `main`, base `diagnostia`, región AWS US East 1, PostgreSQL 17.
+- Se usa la conexión **directa** (sin *pooler*), porque el modo transacción del *pooler* no admite las sentencias preparadas de psycopg.
+- La base tiene la zona `America/Guayaquil` (sección 8.8).
+- En el plan gratuito, la base se suspende tras unos minutos sin uso; la primera consulta tarda alrededor de 1 s y `pool_pre_ping` reconecta.
+- **Migración realizada (2026-10-28):** `pg_dump -Fc` de la base local y `pg_restore --no-owner --no-acl` en Neon. Se verificó que coinciden las 23 tablas fila por fila, las 7 vistas, los 23 triggers, las 8 funciones, los 14 tipos, las 20 secuencias y la versión de Alembic (`0003`).
+- **Una sola versión de código y base:** al iniciar, la API ejecuta `alembic upgrade head` y se detiene (código 255, "Can't locate revision") si la base está en una migración que su código no conoce. Quien comparta la base de Neon debe trabajar con el código de `main`, y las migraciones se fusionan en `main` antes de aplicarlas.
+
+**Producción:** `docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build`. Construye el frontend y lo sirve con nginx en el puerto 80, no publica los puertos de la base ni de la API y omite Mailpit.
 
 ### 15.3 Comandos (documentarlos en el README)
 
 ```bash
-cp .env.example .env                       # completar claves
-docker compose up -d --build               # levanta db, mailpit, api y web
-docker compose exec api python -m app.cli crear-admin --usuario admin --correo admin@servitec.ec
+cp .env.example .env                       # completar claves (DATABASE_URL de Neon, SMTP, JWT)
+docker compose up -d --build               # levanta mailpit, api y web; la base es la de DATABASE_URL
+docker compose exec api python -m app.cli crear-admin --usuario admin --correo admin@diagnostia.ec
 docker compose exec api python -m app.cli cargar-demo   # opcional, solo desarrollo
 # Frontend:  http://localhost:5173      API: http://localhost:8000/api/docs      Correo: http://localhost:8025
-docker compose exec db psql -U diagnostia -d diagnostia -c "SELECT COUNT(*) FROM MAE_TIPOS_DISPOSITIVO;"
+curl http://localhost:8000/api/v1/salud    # {"api":"ok","bd":"ok"}
+
+# Base local en lugar de Neon (DATABASE_URL apuntando a @db:5432 en .env)
+docker compose --profile local up -d --build
+docker compose exec db psql -U diagnostia -d diagnostia -c "SELECT COUNT(*) FROM MAE_TIPOS_DISPOSITIVO;"   # 4
 ```
 
-**Sin Docker** (alternativa documentada): PostgreSQL 16 local, base creada con `createdb`, `psql -f database/0X_*.sql` en orden (o `alembic upgrade head`), backend con `uv run uvicorn app.main:app --reload` y frontend con `npm run dev`.
+**Sin Docker** (alternativa documentada): PostgreSQL local o Neon, `alembic upgrade head`, backend con `uv run uvicorn app.main:app --reload` y frontend con `npm run dev`. **En Windows**, la API se inicia con `python -m app.servidor`, porque psycopg en modo asíncrono no funciona con el `ProactorEventLoop`; el lanzador usa un `SelectorEventLoop`.
 
 **Conexión:** SQLAlchemy async con `create_async_engine(DATABASE_URL, pool_size=10, max_overflow=5, pool_pre_ping=True)`. La sesión por petición se inyecta con `Depends(obtener_sesion)`. Al arrancar se comprueba la conexión, y `/api/v1/salud` responde `{"api":"ok","bd":"ok"}`.
 
@@ -2007,12 +2275,17 @@ docker compose exec db psql -U diagnostia -d diagnostia -c "SELECT COUNT(*) FROM
   - cálculo de totales;
   - fechas estimadas en días hábiles;
   - construcción del prompt;
-  - plantillas de mensajes.
-- **Backend de integración** (PostgreSQL real con testcontainers y el SQL de la sección 8):
-  - cada endpoint, con sus permisos por rol;
+  - plantillas de mensajes, incluidas las del personal (bienvenida, recuperación y alertas);
+  - descripción del navegador para las alertas ("Chrome en Windows", sin versión).
+- **Backend de integración** (PostgreSQL real con testcontainers, el SQL de la sección 8 y las migraciones):
+  - cada endpoint, con sus permisos por rol (las rutas públicas de recuperación están en la lista blanca);
   - cada regla RN (incluidas las que deben fallar, con su código DG);
   - transacciones de ingreso, envío y respuesta;
-  - outbox de avisos y reintentos.
+  - outbox de avisos y reintentos;
+  - correo de bienvenida al crear un técnico;
+  - recuperación de contraseña y alertas (`test_seguridad_cuenta.py`): el primer acceso y el cambio de la provisional no avisan; aviso por otro equipo; un solo aviso de bloqueo; respuesta igual exista o no la cuenta y límite de envíos; enlace de un solo uso que desbloquea y revoca sesiones; tokens ajenos rechazados.
+  - catálogo de daños, daño en la orden y reglas DG021 y DG030.
+- **Estado actual:** 59 pruebas unitarias y 40 de integración en el backend, y 17 en el frontend, todas en verde.
 - **Frontend:**
   - componentes del sistema de diseño (estados y accesibilidad);
   - formularios (validaciones);
@@ -2043,6 +2316,15 @@ docker compose exec db psql -U diagnostia -d diagnostia -c "SELECT COUNT(*) FROM
 | 8. Supervisión | Dashboard del administrador, lista y detalle completo, campanas | Indicadores coinciden con las vistas SQL |
 | 9. Cierre | Modo oscuro completo, accesibilidad, rendimiento, README, `docs/api.md`, datos demo | E2E 8 sin violaciones; Lighthouse ≥ 90 en accesibilidad y buenas prácticas |
 
+**Fases posteriores (ya aplicadas en `main`):**
+
+| Fase | Entregable | Rama | Hecho cuando |
+|:--|:--|:--|:--|
+| 10. Marca y rediseño | Correo de bienvenida al técnico, marca DiagnostIA y logo oficial (migración `0002`), rediseño del login y de la consulta del portal | `rol/administrador`, `rol/cliente`, `main` | Pruebas verdes; sin desborde de 360 a 1920 px |
+| 11. Seguridad de la cuenta | Recuperación de contraseña por correo y alertas de seguridad (migración `0003`) | `feat/seguridad-cuenta` | `test_seguridad_cuenta.py` verde; revisión de las pantallas en el navegador |
+| 12. Base en la nube | PostgreSQL en Neon, Compose con la base local como perfil opcional y correo real por Gmail | `feat/bd-neon` | Conteos idénticos entre la base local y Neon; la API funciona con la base local apagada |
+| 13. Catálogo de daños | Daño reportado en el ingreso, daño encontrado en la orden y su visibilidad para el cliente (migración `0004`) | `rol/tecnico` | Pruebas de DG021 y DG030 verdes; migración probada de ida y vuelta |
+
 **Definición de terminado (cada fase):** compila sin advertencias; Ruff, mypy y ESLint limpios; pruebas verdes; cobertura de servicios ≥ 80 %; pantallas revisadas contra el Figma y la sección 10 en 390 px y 1440 px, en claro y en oscuro; sin textos de relleno ni datos simulados en producción.
 
 ---
@@ -2058,6 +2340,11 @@ docker compose exec db psql -U diagnostia -d diagnostia -c "SELECT COUNT(*) FROM
 - [ ] Un técnico puede tener varias especialidades; el ingreso filtra por ellas.
 - [ ] Ninguna reparación avanza sin orden aceptada (RN-13).
 - [ ] El cliente ve fechas reales y estimadas; Recibido muestra la fecha de recepción.
-- [ ] Sin emojis; íconos solo de Lucide; logos en SVG.
+- [ ] Sin emojis; íconos solo de Lucide; logo oficial de DiagnostIA en PNG (claro, oscuro y negativo).
 - [ ] WCAG 2.1 AA verificado.
 - [ ] README con levantamiento completo probado desde cero.
+- [ ] La recuperación de contraseña no revela qué cuentas existen y el enlace sirve una sola vez.
+- [ ] Las alertas de seguridad llegan por correo en un acceso desde otro equipo, en un bloqueo y en un cambio de contraseña.
+- [ ] El técnico nuevo recibe sus credenciales por correo, o el administrador ve el aviso para entregarlas en persona.
+- [ ] El técnico elige el daño del catálogo según el tipo de equipo, y el cliente ve el daño reportado y el encontrado.
+- [ ] La API funciona contra Neon con la base local apagada; ningún secreto (Neon, SMTP, JWT) está en el repositorio.
