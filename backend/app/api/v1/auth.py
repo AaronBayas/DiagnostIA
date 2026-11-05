@@ -128,7 +128,10 @@ async def foto_usuario(usr_id: int, _: Personal, sesion: Sesion, a: AdaptadoresD
     usuario = await sesion.get(Usuario, usr_id)
     if usuario is None or not usuario.usr_foto_clave:
         raise NoEncontradoError("Sin foto.")
-    contenido = await a.almacenamiento.leer(usuario.usr_foto_clave)
+    try:
+        contenido = await a.almacenamiento.leer(usuario.usr_foto_clave)
+    except FileNotFoundError as error:  # la base es compartida; el archivo puede estar en otro equipo
+        raise NoEncontradoError("Sin foto.") from error
     tipo = (
         "image/png"
         if usuario.usr_foto_clave.endswith("png")

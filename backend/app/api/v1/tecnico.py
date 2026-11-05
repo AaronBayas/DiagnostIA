@@ -184,7 +184,10 @@ async def foto(
     )
     if imagen is None:
         raise NoEncontradoError("No hay foto en esa posición.")
-    contenido = await a.almacenamiento.leer(imagen.img_clave_almacenamiento)
+    try:
+        contenido = await a.almacenamiento.leer(imagen.img_clave_almacenamiento)
+    except FileNotFoundError as error:  # la base es compartida; el archivo puede estar en otro equipo
+        raise NoEncontradoError("La foto no está disponible en este equipo.") from error
     return Response(
         contenido, media_type=imagen.img_tipo_mime, headers={"Cache-Control": "private, max-age=3600"}
     )

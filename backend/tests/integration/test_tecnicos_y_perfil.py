@@ -188,6 +188,23 @@ async def test_perfil_y_notificaciones(admin: httpx.AsyncClient) -> None:
     assert len(panel["ultimos"]) == 3 and panel["carga"]
 
 
+async def test_foto_sin_archivo_en_este_equipo_responde_404(
+    app: Any, admin: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """La base es compartida y el disco no: la clave puede existir sin su archivo."""
+    subida = await admin.post("/perfil/foto", files={"archivo": ("f.jpg", _jpeg(), "image/jpeg")})
+    ruta_foto = subida.json()["foto_url"].removeprefix("/api/v1")
+    assert (await admin.get(ruta_foto)).status_code == 200
+
+    async def sin_archivo(clave: str) -> bytes:
+        raise FileNotFoundError(clave)
+
+    monkeypatch.setattr(app.state.adaptadores.almacenamiento, "leer", sin_archivo)
+    assert (await admin.get(ruta_foto)).status_code == 404
+    tecnico: httpx.AsyncClient = flujo.E["tecnico"]
+    assert (await tecnico.get(f"/tecnico/tickets/{flujo.E['codigo']}/fotos/1")).status_code == 404
+
+
 async def test_confirmacion_reenviar_anular_y_marca_nueva(
     crear_cliente: Any, canales: dict[CanalNotificacion, Any]
 ) -> None:
