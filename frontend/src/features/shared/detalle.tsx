@@ -79,6 +79,7 @@ export function TarjetasResumen({ t, accionFechas }: { t: TicketDetalle; accionF
           </DatoFila>
           <DatoFila etiqueta="Técnico">{t.tecnico.nombre}</DatoFila>
           <DatoFila etiqueta="Ingreso">{fechaHora(t.fecha_ingreso)}</DatoFila>
+          <DatoFila etiqueta="Daño reportado">{t.danio_reportado ?? "No registrado"}</DatoFila>
           <DatoFila etiqueta="Síntomas">{t.sintomas}</DatoFila>
           <DatoFila etiqueta="Estado físico">{t.condicion ?? "Sin observaciones"}</DatoFila>
           <DatoFila etiqueta="Accesorios">{t.accesorios ?? "Ninguno"}</DatoFila>
@@ -284,6 +285,23 @@ export function VistaDiagnosticoFinal({ final }: { final: DiagnosticoFinal | nul
   );
 }
 
+/** Danio de una version de la orden: el reportado al ingreso y el encontrado en la revision, si fue otro. */
+export function DanioOrden({ orden }: { orden: Orden }) {
+  if (!orden.danio_reportado && !orden.danio_encontrado) return null;
+  return (
+    <dl className="mb-4 grid gap-3 rounded-panel border border-borde-suave bg-superficie-2 p-4 sm:grid-cols-2">
+      <div>
+        <dt className="text-sm text-suave">Daño reportado al ingreso</dt>
+        <dd className="font-medium text-titulo">{orden.danio_reportado ?? "No registrado"}</dd>
+      </div>
+      <div>
+        <dt className="text-sm text-suave">{orden.danio_encontrado ? "Daño encontrado en la revisión" : "Resultado de la revisión"}</dt>
+        <dd className="font-medium text-titulo">{orden.danio_encontrado ?? "Se confirmó el daño reportado"}</dd>
+      </div>
+    </dl>
+  );
+}
+
 export function LineasOrden({ orden }: { orden: Orden }) {
   return (
     <div className="overflow-x-auto">
@@ -334,6 +352,7 @@ export function VistaOrdenes({ ordenes }: { ordenes: Orden[] }) {
             )
           }
         >
+          <DanioOrden orden={o} />
           <LineasOrden orden={o} />
           <p className="mt-3 text-right text-h2 font-semibold tabular">Total de la orden: {dinero(o.total)}</p>
         </Panel>

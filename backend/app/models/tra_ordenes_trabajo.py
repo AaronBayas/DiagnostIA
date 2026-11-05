@@ -27,6 +27,9 @@ class OrdenTrabajo(Base):
     ort_fecha_envio: Mapped[FechaOpcional]
     ort_fecha_respuesta: Mapped[FechaOpcional]
     ort_notas: Mapped[str | None] = mapped_column(Text)
+    # Danio (migracion 0004): copia del reportado al ingreso y el encontrado en la revision, si fue otro
+    ort_danio_reportado: Mapped[str | None] = mapped_column(String(255))
+    ort_danio_encontrado: Mapped[str | None] = mapped_column(Text)
     ort_costo_revision: Mapped[Decimal] = mapped_column(
         Numeric(12, 2), server_default=FetchedValue(), server_onupdate=FetchedValue()
     )

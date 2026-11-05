@@ -44,6 +44,19 @@ def contexto_base(cfg: ConfiguracionTaller, url_publica: str, nombre: str) -> Co
     )
 
 
+def secciones_danio(reportado: str | None, encontrado: str | None) -> list[Seccion]:
+    """Danio del equipo en el correo de la orden de trabajo (el reportado y, si hubo, el encontrado)."""
+    if not reportado and not encontrado:
+        return []
+    filas = [("Reportado al ingreso", reportado or "No indicado")]
+    filas.append(
+        ("Encontrado en la revisión", encontrado)
+        if encontrado
+        else ("Resultado de la revisión", "Se confirmó el daño reportado")
+    )
+    return [("Daño de tu equipo", filas)]
+
+
 class AvisosServicio:
     def __init__(self, sesion: AsyncSession, configuracion: Configuracion) -> None:
         self.s = sesion
@@ -111,6 +124,7 @@ class AvisosServicio:
             if orden:
                 c.version, c.total = orden.ort_version, formatear_dinero(total_de(orden))
                 c.costo_revision = formatear_dinero(orden.ort_costo_revision)
+                c.secciones = secciones_danio(orden.ort_danio_reportado, orden.ort_danio_encontrado)
         if aviso.ncl_tipo == TipoNotificacionCliente.ORDEN_SERVICIO:
             c.secciones = await self._secciones_ingreso(ticket)
         return c

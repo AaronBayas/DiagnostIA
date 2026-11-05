@@ -169,6 +169,9 @@ async def test_3_ingreso_con_confirmacion_del_cliente(
     )
     assert falsa.status_code == 422 and falsa.json()["error"]["codigo"] == "FOTO_TIPO"
     marca = (await tecnico.get("/catalogos/marcas", params={"q": "leno"})).json()[0]
+    danios = (await tecnico.get("/catalogos/danios", params={"tipo": E["tipos"]["Laptop"]})).json()
+    assert danios and danios[0]["nombre"] == "No enciende"
+    danio_monitor = (await tecnico.get("/catalogos/danios", params={"tipo": E["tipos"]["Monitor"]})).json()[0]
     formulario = {
         "cliente": {
             "nombre_completo": "María López",
@@ -191,6 +194,13 @@ async def test_3_ingreso_con_confirmacion_del_cliente(
         },
         "fotos": [{"posicion": 1, "clave": fotos[0]}, {"posicion": 2, "clave": fotos[1]}],
     }
+    # El danio reportado es obligatorio y debe ser del catalogo del tipo de equipo (o escrito)
+    sin_danio = await tecnico.post("/tecnico/confirmaciones", json=formulario)
+    assert sin_danio.status_code == 409 and sin_danio.json()["error"]["codigo"] == "DANIO_REQUERIDO"
+    formulario["recepcion"]["danio_id"] = danio_monitor["id"]
+    de_otro_tipo = await tecnico.post("/tecnico/confirmaciones", json=formulario)
+    assert de_otro_tipo.status_code == 409 and de_otro_tipo.json()["error"]["codigo"] == "DANIO_INVALIDO"
+    formulario["recepcion"]["danio_id"] = danios[0]["id"]
     E["formulario"] = formulario
     r = await tecnico.post("/tecnico/confirmaciones", json=formulario)
     assert r.status_code == 201, r.text
@@ -204,6 +214,7 @@ async def test_3_ingreso_con_confirmacion_del_cliente(
     publico: httpx.AsyncClient = crear_cliente()
     pagina = (await publico.get(f"/confirmaciones/{token}")).json()
     assert pagina["estado"] == "PENDIENTE" and pagina["equipo"]["serial"] == "PF3KJGH5"
+    assert pagina["danio"] == "No enciende"
     assert "Términos" not in pagina["telefono"] and pagina["telefono"].endswith("4567")
     sin_casilla = await publico.post(f"/confirmaciones/{token}/aceptar", json={"acepta_terminos": False})
     assert sin_casilla.status_code == 422
@@ -224,6 +235,7 @@ async def test_3_ingreso_con_confirmacion_del_cliente(
 
     detalle = (await tecnico.get(f"/tecnico/tickets/{E['codigo']}")).json()
     assert detalle["estado"] == "RECIBIDO" and len(detalle["fotos"]) == 2
+    assert detalle["danio_reportado"] == "No enciende"
     assert detalle["confirmacion"]["terminos_version"] == "1.0"
     estimadas = [e["fecha_estimada"] for e in detalle["etapas"][1:]]
     assert all(estimadas) and estimadas == sorted(estimadas)
@@ -310,6 +322,12 @@ async def test_5_orden_enviada_aceptada_y_hasta_listo(crear_cliente: Any) -> Non
         and orden["costo_revision"] == "10.00"
         and orden["numero"].startswith("OT-")
     )
+    # La orden muestra el danio reportado al ingreso; el tecnico anota el que encontro si fue otro
+    assert orden["danio_reportado"] == "No enciende" and orden["danio_encontrado"] is None
+    con_danio = await tecnico.put(
+        f"/tecnico/ordenes/{orden['id']}/danio", json={"danio_encontrado": "  Placa madre en corto  "}
+    )
+    assert con_danio.status_code == 200 and con_danio.json()["danio_encontrado"] == "Placa madre en corto"
     vacia = await tecnico.post(f"/tecnico/ordenes/{orden['id']}/enviar")
     assert vacia.status_code == 409 and vacia.json()["error"]["codigo"] == "ORDEN_SIN_LINEAS"
     lineas = [
@@ -332,6 +350,12 @@ async def test_5_orden_enviada_aceptada_y_hasta_listo(crear_cliente: Any) -> Non
     assert len(enviada.json()["avisos"]) == 2
     bloqueada = await tecnico.put(f"/tecnico/ordenes/{orden['id']}/lineas", json={"lineas": lineas})
     assert bloqueada.status_code == 409
+    danio_bloqueado = await tecnico.put(
+        f"/tecnico/ordenes/{orden['id']}/danio", json={"danio_encontrado": None}
+    )
+    assert (
+        danio_bloqueado.status_code == 409 and danio_bloqueado.json()["error"]["codigo"] == "ORDEN_BLOQUEADA"
+    )
     detalle = (await tecnico.get(f"/tecnico/tickets/{codigo}")).json()
     assert detalle["permisos"]["avanzar"]["motivo"] == "Esperando que el cliente acepte la orden de trabajo"
 
@@ -344,6 +368,10 @@ async def test_5_orden_enviada_aceptada_y_hasta_listo(crear_cliente: Any) -> Non
         seguimiento["orden_pendiente"]["total"] == "140.50"
         and seguimiento["orden_pendiente"]["costo_revision"] == "10.00"
     )
+    assert seguimiento["orden_pendiente"]["danio_reportado"] == "No enciende"
+    assert seguimiento["orden_pendiente"]["danio_encontrado"] == "Placa madre en corto"
+    assert seguimiento["danio_reportado"] == "No enciende"
+    assert seguimiento["danio_encontrado"] == "Placa madre en corto"
     assert seguimiento["etapas"][0]["fecha_real"]
     respuesta = await cliente.post("/publico/ordenes/1/respuesta", json={"decision": "ACEPTADA"})
     assert respuesta.status_code == 200 and respuesta.json()["orden_pendiente"] is None

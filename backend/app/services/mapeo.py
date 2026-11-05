@@ -125,6 +125,8 @@ def orden_salida(orden: OrdenTrabajo) -> OrdenSalida:
         fecha_respuesta=orden.ort_fecha_respuesta,
         costo_revision=orden.ort_costo_revision,
         total=total_de(orden),
+        danio_reportado=orden.ort_danio_reportado,
+        danio_encontrado=orden.ort_danio_encontrado,
         lineas=[
             LineaSalida(
                 id=linea.odt_id,

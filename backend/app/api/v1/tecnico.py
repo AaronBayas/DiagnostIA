@@ -32,6 +32,7 @@ from app.schemas.tickets import (
     AvanceEntrada,
     ClienteEncontrado,
     ConfirmacionSalida,
+    DanioOrdenEntrada,
     DiagnosticoFinalEntrada,
     DiagnosticoFinalSalida,
     DiagnosticoIASalida,
@@ -261,6 +262,13 @@ async def crear_version(
 @router.put("/ordenes/{ort_id}/lineas", response_model=OrdenSalida)
 async def lineas(ort_id: int, entrada: LineasEntrada, actor: Tecnico, servicio: Ordenes) -> OrdenSalida:
     return await servicio.reemplazar_lineas(ort_id, entrada.lineas, actor)
+
+
+@router.put("/ordenes/{ort_id}/danio", response_model=OrdenSalida)
+async def danio_orden(
+    ort_id: int, entrada: DanioOrdenEntrada, actor: Tecnico, servicio: Ordenes
+) -> OrdenSalida:
+    return await servicio.guardar_danio(ort_id, entrada.danio_encontrado, actor)
 
 
 @router.post("/ordenes/{ort_id}/enviar", response_model=EnvioOrdenSalida)

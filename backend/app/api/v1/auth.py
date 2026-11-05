@@ -29,7 +29,7 @@ from app.schemas.auth import (
     TokenRecuperacionEntrada,
     UsuarioActualSalida,
 )
-from app.schemas.comun import MarcaSalida, Ok, TipoSalida
+from app.schemas.comun import DanioCatalogoSalida, MarcaSalida, Ok, TipoSalida
 from app.schemas.tickets import BandejaSalida
 from app.services.auth import AuthServicio
 from app.services.supervision import SupervisionServicio
@@ -153,6 +153,15 @@ async def marcas(
 ) -> list[MarcaSalida]:
     return [
         MarcaSalida(id=m.mar_id, nombre=m.mar_nombre) for m in await CatalogosRepositorio(sesion).marcas(q)
+    ]
+
+
+@router.get("/catalogos/danios", response_model=list[DanioCatalogoSalida])
+async def danios(_: Personal, sesion: Sesion, tipo: int) -> list[DanioCatalogoSalida]:
+    """Danios comunes del tipo de equipo, para el ingreso."""
+    return [
+        DanioCatalogoSalida(id=d.cda_id, nombre=d.cda_nombre)
+        for d in await CatalogosRepositorio(sesion).danios(tipo)
     ]
 
 

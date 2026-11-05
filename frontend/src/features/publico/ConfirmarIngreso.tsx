@@ -88,6 +88,7 @@ function Resumen({ c }: { c: ConfirmacionPublica }) {
       </Panel>
       <Panel titulo="Lo que nos contaste" className="sm:col-span-2">
         <dl>
+          {c.danio && <DatoFila etiqueta="Daño reportado">{c.danio}</DatoFila>}
           <DatoFila etiqueta="Síntomas">{c.sintomas}</DatoFila>
           <DatoFila etiqueta="Estado físico">{c.condicion ?? "Sin observaciones"}</DatoFila>
           <DatoFila etiqueta="Accesorios">{c.accesorios ?? "Ninguno"}</DatoFila>

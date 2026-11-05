@@ -1,7 +1,8 @@
-"""Modelos ORM, uno por tabla (22 tablas)."""
+"""Modelos ORM, uno por tabla (22 tablas de la seccion 8 mas el catalogo de danios)."""
 
 from app.models.his_estados_ticket import HistorialEstado
 from app.models.his_intentos_acceso import IntentoAcceso
+from app.models.mae_catalogo_danios import CatalogoDanio
 from app.models.mae_clientes import Cliente
 from app.models.mae_configuracion_taller import ConfiguracionTaller
 from app.models.mae_dispositivos import Dispositivo
@@ -24,6 +25,7 @@ from app.models.tra_referencias_diagnostico import ReferenciaDiagnostico
 from app.models.tra_tickets_servicio import Ticket
 
 __all__ = [
+    "CatalogoDanio",
     "Cliente",
     "ConfiguracionTaller",
     "ConfirmacionIngreso",

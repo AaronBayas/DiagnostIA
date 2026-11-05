@@ -122,6 +122,7 @@ class IngresoServicio:
             )
         if f.equipo.marca_id is not None and await self.catalogos.marca(f.equipo.marca_id) is None:
             raise ReglaNegocioError("Elige una marca válida.", "MARCA_INVALIDA", "equipo.marca_id")
+        await self._validar_danio(f, tipo.tdi_id)
         tecnico = await self.usuarios.por_id(f.recepcion.tecnico_id)
         if (
             tecnico is None
@@ -138,6 +139,31 @@ class IngresoServicio:
                 raise ReglaNegocioError(
                     "Una de las fotos ya no está disponible; súbela otra vez.", "FOTO_PERDIDA", "fotos"
                 )
+
+    async def _validar_danio(self, f: FormularioIngreso, tdi_id: int) -> None:
+        """El danio reportado sale del catalogo del tipo de equipo o se escribe si no esta en la lista."""
+        if f.recepcion.danio_id is not None:
+            danio = await self.catalogos.danio(f.recepcion.danio_id)
+            if danio is None or danio.tdi_id != tdi_id:
+                raise ReglaNegocioError(
+                    "Elige un daño de la lista de este tipo de equipo.",
+                    "DANIO_INVALIDO",
+                    "recepcion.danio_id",
+                )
+        elif not f.recepcion.danio_otro:
+            raise ReglaNegocioError(
+                "Elige el daño reportado o escríbelo si no está en la lista.",
+                "DANIO_REQUERIDO",
+                "recepcion.danio_id",
+            )
+
+    async def _danio_reportado(self, f: FormularioIngreso) -> tuple[int | None, str | None]:
+        """(id del catalogo, texto). El texto se guarda siempre para conservar lo que vio el cliente."""
+        if f.recepcion.danio_id is not None:
+            danio = await self.catalogos.danio(f.recepcion.danio_id)
+            if danio is not None:
+                return danio.cda_id, danio.cda_nombre
+        return None, f.recepcion.danio_otro
 
     def _propia(self, confirmacion: ConfirmacionIngreso | None, actor: Actor) -> ConfirmacionIngreso:
         if confirmacion is None:
@@ -211,6 +237,7 @@ class IngresoServicio:
             (
                 "Lo que nos contaste",
                 [
+                    ("Daño reportado", (await self._danio_reportado(f))[1] or "No indicado"),
                     ("Síntomas", f.recepcion.sintomas),
                     ("Estado físico", f.recepcion.condicion or "Sin observaciones"),
                     ("Accesorios", f.recepcion.accesorios or "Ninguno"),
@@ -306,6 +333,11 @@ class IngresoServicio:
         f = FormularioIngreso.model_validate(confirmacion.cin_datos_formulario)
         cliente = await self._cliente(f, confirmacion)
         dispositivo = await self._dispositivo(f)
+        cda_id, danio_texto = await self._danio_reportado(f)
+        danio = await self.catalogos.danio(cda_id) if cda_id is not None else None
+        if danio is not None and danio.tdi_id != dispositivo.tdi_id:
+            # Serial ya registrado con otro tipo de equipo: se conserva el texto sin el vinculo (DG030)
+            cda_id = None
         ticket = await self.tickets.agregar(
             Ticket(
                 tkt_codigo_seguimiento=await self._codigo_unico(),
@@ -316,6 +348,8 @@ class IngresoServicio:
                 tkt_sintomas_reportados=f.recepcion.sintomas,
                 tkt_condicion_recepcion=f.recepcion.condicion,
                 tkt_accesorios_recibidos=f.recepcion.accesorios,
+                cda_id=cda_id,
+                tkt_danio_reportado=danio_texto,
             )
         )
         await HistorialRepositorio(self.s).registrar(ticket.tkt_id, EstadoReparacion.RECIBIDO, actor.id)

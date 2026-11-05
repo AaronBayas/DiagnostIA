@@ -59,6 +59,11 @@ class MarcaSalida(Dto):
     nombre: str
 
 
+class DanioCatalogoSalida(Dto):
+    id: int
+    nombre: str
+
+
 class EventoSalida(Dto):
     tipo: str
     descripcion: str
