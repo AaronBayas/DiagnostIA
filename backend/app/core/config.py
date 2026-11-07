@@ -20,8 +20,9 @@ class Configuracion(BaseSettings):
     jwt_horas_renovacion: int = 8
 
     openai_api_key: str = ""
-    openai_model: str = "gpt-4o-2024-08-06"
-    openai_timeout_s: int = 60
+    openai_model: str = "gpt-6.1-terra"
+    openai_timeout_s: int = 30
+    openai_razonamiento: Literal["none", "low", "medium", "high"] = "low"
 
     smtp_host: str = "localhost"
     smtp_port: int = 1025
