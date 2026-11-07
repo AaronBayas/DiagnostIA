@@ -73,12 +73,12 @@ REINTENTOS_CODIGO = 10
 # Confirmacion de ingreso (RNF-05)
 BYTES_TOKEN_CONFIRMACION = 32
 
-# Fotos (RN-11)
+# Fotos (RN-11): las tres zonas son obligatorias, cada una desde un angulo distinto
 MAX_FOTOS = 3
 MAX_BYTES_FOTO = 8 * 1024 * 1024
 LADO_MAXIMO_FOTO = 1920
 LADO_MAXIMO_FOTO_IA = 1024
-ZONAS_FOTO = {1: "Vista general", 2: "Zona afectada", 3: "Número de serie"}
+ZONAS_FOTO = {1: "Vista general", 2: "Zona afectada", 3: "Otra zona afectada"}
 HORAS_VIDA_FOTO_TEMPORAL = 48
 
 # Fechas estimadas en dias habiles desde la recepcion (RN-22)

@@ -134,6 +134,12 @@ class IngresoServicio:
                 "TECNICO_NO_VALIDO",
                 "recepcion.tecnico_id",
             )
+        if sorted(foto.posicion for foto in f.fotos) != sorted(ZONAS_FOTO):
+            raise ReglaNegocioError(
+                "Agrega las 3 fotos: " + ", ".join(ZONAS_FOTO.values()).lower() + ".",
+                "FOTOS_INCOMPLETAS",
+                "fotos",
+            )
         for foto in f.fotos:
             if not await self.a.almacenamiento.existe(foto.clave):
                 raise ReglaNegocioError(
