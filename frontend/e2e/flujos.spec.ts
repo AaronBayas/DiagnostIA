@@ -22,8 +22,11 @@ async function registrarIngreso(page: Page, serial: string): Promise<string> {
   await page.getByLabel("Daño reportado").selectOption({ label: "No enciende" });
   await page.getByLabel("Síntomas reportados").fill("No enciende y la pantalla queda negra");
   await expect(page.getByLabel("Técnico responsable")).not.toHaveValue("");
-  await page.getByLabel("Foto: Vista general").setInputFiles(FOTO);
-  await expect(page.getByAltText("Vista previa: Vista general")).toBeVisible();
+  // Las tres zonas son obligatorias
+  for (const zona of ["Vista general", "Zona afectada", "Otra zona afectada"]) {
+    await page.getByLabel(`Foto: ${zona}`).setInputFiles(FOTO);
+    await expect(page.getByAltText(`Vista previa: ${zona}`)).toBeVisible();
+  }
   await page.getByRole("button", { name: "Confirmar por el cliente" }).click();
   await expect(page.getByText("Esperando la aceptación del cliente")).toBeVisible();
 
@@ -48,6 +51,9 @@ async function diagnosticoYOrden(page: Page, codigo: string, precio: string) {
   await page.goto(`/tecnico/tickets/${codigo}/diagnostico-ia`);
   await page.getByRole("button", { name: "Solicitar análisis" }).nth(1).click();
   await page.getByRole("dialog", { name: "¿Pasar el ticket a Diagnóstico?" }).getByRole("button", { name: "Sí" }).click();
+  // Diagnostico general y pasos de reparacion por fase
+  await expect(page.getByText("Procedimiento de reparación").first()).toBeVisible();
+  await expect(page.getByText("Comprobación", { exact: true }).first()).toBeVisible();
   await page.getByRole("button", { name: "Aprobar" }).first().click();
   await expect(page.getByText("Se copió la sugerencia; revísala y guarda.")).toBeVisible();
   await page.getByRole("button", { name: "Guardar diagnóstico" }).click();
@@ -78,7 +84,8 @@ test("1. el administrador crea un técnico con dos especialidades y copia sus cr
   await expect(page).toHaveURL(/\/admin$/);
   await sinViolaciones(page);
   await page.goto("/admin/tecnicos");
-  await page.getByRole("button", { name: "Nuevo técnico" }).click();
+  // Con la base vacia tambien aparece el boton del estado vacio: se usa el del encabezado
+  await page.getByRole("button", { name: "Nuevo técnico" }).first().click();
   const dialogo = page.getByRole("dialog", { name: "Nuevo técnico" });
   await dialogo.getByLabel("Nombres").fill("Prueba");
   await dialogo.getByLabel("Primer apellido").fill(`Tec${id}`);
