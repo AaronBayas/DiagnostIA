@@ -226,6 +226,42 @@ class ReferenciaSalida(Dto):
     fuente: str | None
 
 
+class ObservacionImagenSalida(Dto):
+    foto: str
+    observacion: str
+    relacion: Literal["CONFIRMA", "CONTRADICE", "NO_CONCLUYENTE"]
+
+
+class CausaProbableSalida(Dto):
+    causa: str
+    probabilidad: Literal["ALTA", "MEDIA", "BAJA"]
+    evidencia: str
+
+
+class PasoReparacionSalida(Dto):
+    fase: Literal["COMPROBACION", "REPARACION", "PRUEBA_FINAL"]
+    titulo: str
+    detalle: str
+    herramientas: list[str]
+    precaucion: str
+    verificacion: str
+
+
+class DetalleIASalida(Dto):
+    """Analisis completo de la v1.3; los analisis anteriores no lo tienen (detalle = null)."""
+
+    diagnostico_general: str
+    coincidencia_con_reporte: Literal["CONFIRMA", "PARCIAL", "CONTRADICE", "NO_CONCLUYENTE"]
+    observaciones_imagenes: list[ObservacionImagenSalida]
+    causas_probables: list[CausaProbableSalida]
+    dificultad: Literal["BAJA", "MEDIA", "ALTA"]
+    herramientas: list[str]
+    repuestos_posibles: list[str]
+    advertencias: list[str]
+    pasos: list[PasoReparacionSalida]
+    limitaciones: str
+
+
 class DiagnosticoIASalida(Dto):
     id: int
     tipo: TipoAnalisisIA
@@ -233,6 +269,7 @@ class DiagnosticoIASalida(Dto):
     modelo: str
     danio: str | None
     procedimiento: str | None
+    detalle: DetalleIASalida | None = None
     confianza: float | None
     nivel_confianza: Literal["ALTA", "MEDIA", "BAJA"] | None
     referencias: list[ReferenciaSalida]
@@ -252,7 +289,7 @@ class ValidacionEntrada(Dto):
 
 class DiagnosticoFinalEntrada(Dto):
     danio: TextoLimpio = Field(min_length=3, max_length=4000)
-    procedimiento: str = Field(min_length=3, max_length=8000)
+    procedimiento: str = Field(min_length=3, max_length=12000)  # los pasos de la IA son detallados
     notas: TextoOpcional = Field(default=None, max_length=4000)
     diagnostico_ia_id: int | None = None
 
