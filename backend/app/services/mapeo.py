@@ -2,7 +2,9 @@
 
 import hashlib
 from decimal import Decimal
-from typing import Literal
+from typing import Any, Literal
+
+from pydantic import ValidationError
 
 from app.domain.enums import NOMBRES_ESTADO, EstadoReparacion, TipoNotificacionUsuario
 from app.domain.valores import enmascarar_correo, enmascarar_telefono, total_linea, total_orden
@@ -19,6 +21,7 @@ from app.models import (
 )
 from app.schemas.comun import TipoSalida, UsuarioResumen
 from app.schemas.tickets import (
+    DetalleIASalida,
     DiagnosticoIASalida,
     FotoSalida,
     LineaSalida,
@@ -78,6 +81,16 @@ def nivel_confianza(confianza: Decimal | None) -> Literal["ALTA", "MEDIA", "BAJA
     return "MEDIA" if confianza >= Decimal("0.45") else "BAJA"
 
 
+def detalle_ia(respuesta: dict[str, Any] | None) -> DetalleIASalida | None:
+    """Detalle estructurado de la respuesta guardada; None en los analisis anteriores a la v1.3."""
+    if not respuesta or "pasos" not in respuesta:
+        return None
+    try:
+        return DetalleIASalida.model_validate(respuesta)
+    except ValidationError:
+        return None
+
+
 def diagnostico_ia_salida(
     d: DiagnosticoIA,
     referencias: list[ReferenciaDiagnostico],
@@ -91,6 +104,7 @@ def diagnostico_ia_salida(
         modelo=d.dia_modelo,
         danio=d.dia_danio_sugerido,
         procedimiento=d.dia_procedimiento_sugerido,
+        detalle=detalle_ia(d.dia_respuesta_json),
         confianza=float(d.dia_confianza) if d.dia_confianza is not None else None,
         nivel_confianza=nivel_confianza(d.dia_confianza),
         referencias=[

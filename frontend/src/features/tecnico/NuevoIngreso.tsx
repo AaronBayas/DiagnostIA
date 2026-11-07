@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Camera, CheckCircle2, Clock, History, Mail, MailWarning, RefreshCw, Save, Trash2, UserCheck } from "lucide-react";
+import { Camera, CheckCircle2, Clock, History, Mail, MailWarning, RefreshCw, Save, Trash2, Upload, UserCheck } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Controller, useForm, type UseFormReturn } from "react-hook-form";
 import { useNavigate, useSearchParams } from "react-router";
@@ -39,13 +39,17 @@ import {
 import { cuentaRegresiva, fecha, fechaHora } from "@/lib/formato";
 import { correo, identificacion, telefono } from "@/lib/validaciones";
 
+import { CamaraFoto, camaraDisponible, usaCamaraNativa } from "./CamaraFoto";
+
 const OTRA_MARCA = "otra";
 const OTRO_DANIO = "otro";
+/** Tres fotos obligatorias, cada una desde un angulo distinto: la IA las analiza junto con el formulario. */
 const ZONAS = [
-  { posicion: 1, zona: "Vista general" },
-  { posicion: 2, zona: "Zona afectada" },
-  { posicion: 3, zona: "Número de serie" },
+  { posicion: 1, zona: "Vista general", ayuda: "El equipo completo" },
+  { posicion: 2, zona: "Zona afectada", ayuda: "De cerca, donde está el daño" },
+  { posicion: 3, zona: "Otra zona afectada", ayuda: "Otro ángulo del daño" },
 ];
+const MENSAJE_FOTOS = "Agrega las 3 fotos: vista general, zona afectada y otra zona afectada.";
 
 const esquema = z
   .object({
@@ -65,7 +69,7 @@ const esquema = z
     condicion: z.string().trim().max(2000),
     accesorios: z.string().trim().max(1000),
     tecnico: z.string().min(1, "Elige el técnico responsable."),
-    fotos: z.array(z.object({ posicion: z.number(), clave: z.string(), vista: z.string() })).min(1, "Agrega al menos una foto."),
+    fotos: z.array(z.object({ posicion: z.number(), clave: z.string(), vista: z.string() })).min(ZONAS.length, MENSAJE_FOTOS),
   })
   .refine((d) => d.marca !== OTRA_MARCA || d.marcaNueva.length >= 2, { message: "Escribe la nueva marca.", path: ["marcaNueva"] })
   .refine((d) => d.danio !== OTRO_DANIO || d.danioOtro.length >= 3, { message: "Describe el daño que reporta el cliente.", path: ["danioOtro"] });
@@ -446,7 +450,9 @@ function SeccionFotos({ f }: SeccionProps) {
   const subir = useSubirTemporal();
   const avisos = useAvisos();
   const [subiendo, setSubiendo] = useState<number | null>(null);
-  const entradas = useRef<Record<number, HTMLInputElement | null>>({});
+  const archivos = useRef<Record<number, HTMLInputElement | null>>({});
+  const camaras = useRef<Record<number, HTMLInputElement | null>>({});
+  const [camaraWeb, setCamaraWeb] = useState<number | null>(null);
   const fotos = f.watch("fotos");
   const error = f.formState.errors.fotos?.message;
 
@@ -466,59 +472,76 @@ function SeccionFotos({ f }: SeccionProps) {
     });
   };
 
+  /** Celular: camara nativa. PC o tableta con camara web: ventana con la camara en vivo. */
+  const tomarFoto = (posicion: number) => {
+    if (usaCamaraNativa()) return camaras.current[posicion]?.click();
+    if (!camaraDisponible()) {
+      avisos.mostrar("La cámara solo funciona en localhost o con HTTPS. Usa “Subir archivo”.", "info");
+      return;
+    }
+    setCamaraWeb(posicion);
+  };
+
+  const quitar = (posicion: number) => f.setValue("fotos", fotos.filter((x) => x.posicion !== posicion), { shouldValidate: true });
+  const zonaCamara = ZONAS.find((z) => z.posicion === camaraWeb);
+
   return (
-    <Panel titulo={<><Numero n={4} />Fotos del daño</>} subtitulo="Captura de 1 a 3 zonas">
+    <Panel titulo={<><Numero n={4} />Fotos del daño</>} subtitulo="3 fotos obligatorias, desde ángulos distintos">
       <ul className="grid gap-3 sm:grid-cols-3">
-        {ZONAS.map(({ posicion, zona }) => {
+        {ZONAS.map(({ posicion, zona, ayuda }) => {
           const foto = fotos.find((x) => x.posicion === posicion);
+          const cargando = subiendo === posicion;
           return (
             <li key={posicion} className={cx("flex flex-col overflow-hidden rounded-boton border", foto ? "border-borde" : "border-dashed border-borde")}>
               <input
                 ref={(el) => {
-                  entradas.current[posicion] = el;
+                  archivos.current[posicion] = el;
                 }}
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
+                className="sr-only"
+                tabIndex={-1}
+                aria-label={`Foto: ${zona}`}
+                onChange={(e) => (elegir(posicion, e.target.files?.[0]), (e.target.value = ""))}
+              />
+              <input
+                ref={(el) => {
+                  camaras.current[posicion] = el;
+                }}
+                type="file"
+                accept="image/*"
                 capture="environment"
                 className="sr-only"
-                aria-label={`Foto: ${zona}`}
-                onChange={(e) => elegir(posicion, e.target.files?.[0])}
+                tabIndex={-1}
+                aria-label={`Cámara: ${zona}`}
+                onChange={(e) => (elegir(posicion, e.target.files?.[0]), (e.target.value = ""))}
               />
-              {foto ? (
-                <>
-                  {foto.vista ? (
-                    <img src={foto.vista} alt={`Vista previa: ${zona}`} className="aspect-[4/3] w-full object-cover" />
-                  ) : (
-                    <div className="flex aspect-[4/3] items-center justify-center bg-superficie-2 text-sm text-suave">Foto guardada</div>
-                  )}
-                  <div className="flex items-center justify-between gap-1 px-2 py-2">
-                    <span className="text-sm font-medium text-titulo">{zona}</span>
-                    <span className="flex gap-1">
-                      <Boton variante="texto" tamano="sm" onClick={() => entradas.current[posicion]?.click()}>
-                        Cambiar
-                      </Boton>
-                      <Boton
-                        variante="texto"
-                        tamano="sm"
-                        icono={Trash2}
-                        onClick={() => f.setValue("fotos", fotos.filter((x) => x.posicion !== posicion), { shouldValidate: true })}
-                      >
-                        Quitar
-                      </Boton>
-                    </span>
-                  </div>
-                </>
+              {foto?.vista ? (
+                <img src={foto.vista} alt={`Vista previa: ${zona}`} className="aspect-[4/3] w-full object-cover" />
               ) : (
-                <button
-                  type="button"
-                  onClick={() => entradas.current[posicion]?.click()}
-                  className="flex aspect-[4/3] flex-col items-center justify-center gap-2 bg-superficie-2 text-suave hover:text-titulo"
-                >
-                  {subiendo === posicion ? <RefreshCw size={22} className="animate-spin" aria-hidden /> : <Camera size={22} aria-hidden />}
-                  <span className="text-sm font-medium">{zona}</span>
-                  <span className="text-sm text-acento-texto">Tomar o subir foto</span>
-                </button>
+                <div className="flex aspect-[4/3] flex-col items-center justify-center gap-1 bg-superficie-2 px-2 text-center text-suave">
+                  {cargando ? <RefreshCw size={22} className="animate-spin" aria-hidden /> : <Camera size={22} aria-hidden />}
+                  <span className="text-sm">{foto ? "Foto guardada" : cargando ? "Subiendo…" : ayuda}</span>
+                </div>
               )}
+              <div className="flex flex-col gap-1 px-2 py-2">
+                <span className="text-sm font-medium text-titulo">
+                  {posicion}. {zona}
+                </span>
+                <span className="flex flex-wrap gap-1">
+                  <Boton variante="texto" tamano="sm" icono={Upload} disabled={cargando} onClick={() => archivos.current[posicion]?.click()}>
+                    {foto ? "Cambiar" : "Subir archivo"}
+                  </Boton>
+                  <Boton variante="texto" tamano="sm" icono={Camera} disabled={cargando} onClick={() => tomarFoto(posicion)}>
+                    Tomar foto
+                  </Boton>
+                  {foto && (
+                    <Boton variante="texto" tamano="sm" icono={Trash2} onClick={() => quitar(posicion)}>
+                      Quitar
+                    </Boton>
+                  )}
+                </span>
+              </div>
             </li>
           );
         })}
@@ -528,6 +551,15 @@ function SeccionFotos({ f }: SeccionProps) {
           {error}
         </p>
       )}
+      <CamaraFoto
+        abierto={camaraWeb !== null}
+        zona={zonaCamara?.zona ?? ""}
+        alCerrar={() => setCamaraWeb(null)}
+        alCapturar={(archivo) => {
+          if (camaraWeb !== null) elegir(camaraWeb, archivo);
+          setCamaraWeb(null);
+        }}
+      />
     </Panel>
   );
 }

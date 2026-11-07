@@ -1250,6 +1250,18 @@ export interface components {
             /** Tickets Activos */
             tickets_activos: number;
         };
+        /** CausaProbableSalida */
+        CausaProbableSalida: {
+            /** Causa */
+            causa: string;
+            /**
+             * Probabilidad
+             * @enum {string}
+             */
+            probabilidad: "ALTA" | "MEDIA" | "BAJA";
+            /** Evidencia */
+            evidencia: string;
+        };
         /** ClienteDetalle */
         ClienteDetalle: {
             /** Id */
@@ -1457,6 +1469,38 @@ export interface components {
             notificaciones: components["schemas"]["NotificacionClienteSalida"][];
             historial: components["schemas"]["HistorialSalida"];
         };
+        /**
+         * DetalleIASalida
+         * @description Analisis completo de la v1.3; los analisis anteriores no lo tienen (detalle = null).
+         */
+        DetalleIASalida: {
+            /** Diagnostico General */
+            diagnostico_general: string;
+            /**
+             * Coincidencia Con Reporte
+             * @enum {string}
+             */
+            coincidencia_con_reporte: "CONFIRMA" | "PARCIAL" | "CONTRADICE" | "NO_CONCLUYENTE";
+            /** Observaciones Imagenes */
+            observaciones_imagenes: components["schemas"]["ObservacionImagenSalida"][];
+            /** Causas Probables */
+            causas_probables: components["schemas"]["CausaProbableSalida"][];
+            /**
+             * Dificultad
+             * @enum {string}
+             */
+            dificultad: "BAJA" | "MEDIA" | "ALTA";
+            /** Herramientas */
+            herramientas: string[];
+            /** Repuestos Posibles */
+            repuestos_posibles: string[];
+            /** Advertencias */
+            advertencias: string[];
+            /** Pasos */
+            pasos: components["schemas"]["PasoReparacionSalida"][];
+            /** Limitaciones */
+            limitaciones: string;
+        };
         /** DiagnosticoFinalEntrada */
         DiagnosticoFinalEntrada: {
             /** Danio */
@@ -1497,6 +1541,7 @@ export interface components {
             danio: string | null;
             /** Procedimiento */
             procedimiento: string | null;
+            detalle?: components["schemas"]["DetalleIASalida"] | null;
             /** Confianza */
             confianza: number | null;
             /** Nivel Confianza */
@@ -1823,6 +1868,18 @@ export interface components {
              */
             copiar_vigente: boolean;
         };
+        /** ObservacionImagenSalida */
+        ObservacionImagenSalida: {
+            /** Foto */
+            foto: string;
+            /** Observacion */
+            observacion: string;
+            /**
+             * Relacion
+             * @enum {string}
+             */
+            relacion: "CONFIRMA" | "CONTRADICE" | "NO_CONCLUYENTE";
+        };
         /** Ok */
         Ok: {
             /**
@@ -1929,6 +1986,24 @@ export interface components {
             pagina: number;
             /** Tamano */
             tamano: number;
+        };
+        /** PasoReparacionSalida */
+        PasoReparacionSalida: {
+            /**
+             * Fase
+             * @enum {string}
+             */
+            fase: "COMPROBACION" | "REPARACION" | "PRUEBA_FINAL";
+            /** Titulo */
+            titulo: string;
+            /** Detalle */
+            detalle: string;
+            /** Herramientas */
+            herramientas: string[];
+            /** Precaucion */
+            precaucion: string;
+            /** Verificacion */
+            verificacion: string;
         };
         /** PerfilEntrada */
         PerfilEntrada: {

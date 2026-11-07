@@ -89,11 +89,11 @@ export function PestanaIA({ t }: { t: TicketDetalle }) {
   return (
     <div className="flex flex-col gap-4">
       <Alerta tono="info" icono={Sparkles} titulo="Diagnóstico asistido">
-        La IA propone una falla probable y un procedimiento. Tú decides: aprueba, ajusta o rechaza cada sugerencia.
+        La IA analiza el formulario de recepción junto con las fotos y propone un diagnóstico general con los pasos de reparación. Tú decides: aprueba, ajusta o rechaza cada sugerencia.
       </Alerta>
       {!permiso.permitido && permiso.motivo && <Alerta tono="advertencia">{permiso.motivo}</Alerta>}
       <div className="grid gap-4 lg:grid-cols-2">
-        <Panel titulo="Análisis por imágenes" subtitulo="Marca de 1 a 3 fotos">
+        <Panel titulo="Formulario y fotos" subtitulo="Análisis conjunto · marca de 1 a 3 fotos">
           <ul className="grid grid-cols-3 gap-2">
             {t.fotos.map((f) => {
               const activa = marcadas.includes(f.posicion);
@@ -114,16 +114,22 @@ export function PestanaIA({ t }: { t: TicketDetalle }) {
               );
             })}
           </ul>
-          <p className="mt-3 text-sm text-suave">Síntomas incluidos: {t.sintomas}</p>
+          <dl className="mt-3 flex flex-col gap-1 text-sm">
+            <div><dt className="inline text-suave">Daño reportado: </dt><dd className="inline text-titulo">{t.danio_reportado ?? "No registrado"}</dd></div>
+            <div><dt className="inline text-suave">Síntomas: </dt><dd className="inline text-titulo">{t.sintomas}</dd></div>
+            <div><dt className="inline text-suave">Estado físico: </dt><dd className="inline text-titulo">{t.condicion ?? "Sin observaciones"}</dd></div>
+            <div><dt className="inline text-suave">Accesorios: </dt><dd className="inline text-titulo">{t.accesorios ?? "Ninguno"}</dd></div>
+          </dl>
           <Boton className="mt-4" icono={Bot} disabled={!permiso.permitido || marcadas.length === 0} cargando={solicitar.isPending && solicitar.variables?.tipo === "IMAGEN"} onClick={() => pedir("IMAGEN", marcadas)}>
             Solicitar análisis
           </Boton>
           {marcadas.length === 0 && <p className="mt-2 text-sm text-suave">Marca al menos una foto.</p>}
         </Panel>
-        <Panel titulo="Análisis por recepción" subtitulo="Sin fotos: usa lo registrado al recibir el equipo">
+        <Panel titulo="Solo formulario" subtitulo="Sin fotos: usa lo registrado al recibir el equipo">
           <dl className="flex flex-col gap-1 text-base">
             <div><dt className="inline text-suave">Equipo: </dt><dd className="inline">{t.equipo.tipo} {t.equipo.marca} {t.equipo.modelo ?? ""}</dd></div>
             <div><dt className="inline text-suave">Serial: </dt><dd className="inline codigo">{t.equipo.serial ?? "No registrado"}</dd></div>
+            <div><dt className="inline text-suave">Daño reportado: </dt><dd className="inline">{t.danio_reportado ?? "No registrado"}</dd></div>
             <div><dt className="inline text-suave">Síntomas: </dt><dd className="inline">{t.sintomas}</dd></div>
             <div><dt className="inline text-suave">Estado físico: </dt><dd className="inline">{t.condicion ?? "Sin observaciones"}</dd></div>
             <div><dt className="inline text-suave">Accesorios: </dt><dd className="inline">{t.accesorios ?? "Ninguno"}</dd></div>

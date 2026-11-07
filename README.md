@@ -86,7 +86,8 @@ docker compose exec -e U="postgresql://USUARIO:CLAVE@HOST/diagnostia?sslmode=req
 | `DATABASE_URL` | Conexión a PostgreSQL: la de Neon, o la local `@db:5432` con el perfil `local`. |
 | `POSTGRES_PASSWORD` | Clave de la base local (perfil `local`); debe coincidir con la de `DATABASE_URL` cuando apunta a `@db`. |
 | `JWT_SECRETO` | Firma de las sesiones. Usa 64 caracteres aleatorios (`python -c "import secrets; print(secrets.token_urlsafe(48))"`). |
-| `OPENAI_API_KEY`, `OPENAI_MODEL` | Diagnóstico con GPT-4o (`gpt-4o-2024-08-06`). El modelo se cambia sin tocar código. |
+| `OPENAI_API_KEY`, `OPENAI_MODEL` | Diagnóstico con GPT (`gpt-6.1-terra`) a partir del formulario y las fotos. El modelo se cambia sin tocar código. |
+| `OPENAI_RAZONAMIENTO`, `OPENAI_TIMEOUT_S` | Nivel de razonamiento (`low` por defecto) y tiempo máximo de espera del análisis (30 s). |
 | `IA_PROVEEDOR` | `openai` (real) o `falso` (respuestas deterministas para pruebas y demostraciones sin clave). |
 | `SMTP_*` | Correo. En desarrollo apunta a Mailpit. |
 | `WHATSAPP_PROVEEDOR` | `consola` (escribe el mensaje en el log) o `meta` (Cloud API con `WHATSAPP_TOKEN` y `WHATSAPP_PHONE_NUMBER_ID`). En Meta deben existir las plantillas `orden_servicio`, `cambio_estado`, `orden_trabajo_enviada` y `aviso_finalizacion`. |
@@ -141,9 +142,11 @@ npm test                       # Vitest + Testing Library + MSW
 npm run lint && npx tsc --noEmit
 npx playwright install chromium
 npm run e2e                    # E2E 1 a 8 contra docker compose (usar IA_PROVEEDOR=falso)
+# Importante: las E2E crean datos y envían correos. Ejecútalas contra un stack aislado con base local y
+# Mailpit (E2E_URL y MAILPIT_URL), nunca contra el que usa Neon y el correo real.
 ```
 
-Estado al cerrar esta versión: 79 pruebas del backend (94 % de cobertura en servicios), 17 del frontend y los 7 escenarios E2E (flujos 1 a 8, el 7 también en 390 px) en verde, con revisión de accesibilidad axe (WCAG 2.1 AA) en cada pantalla.
+Estado al cerrar la versión 1.3 (2026-11-07): 103 pruebas del backend, 18 del frontend y los 7 escenarios E2E (flujos 1 a 8, el 7 también en 390 px) en verde, con revisión de accesibilidad axe (WCAG 2.1 AA) en cada pantalla.
 
 Para regenerar los tipos del frontend y la documentación de la API tras cambiar el backend:
 

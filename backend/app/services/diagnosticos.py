@@ -83,12 +83,9 @@ class DiagnosticosServicio:
             dia_tipo_analisis=entrada.tipo,
             dia_modelo=obtener_configuracion().openai_model,
             dia_sintomas_enviados=ticket.tkt_sintomas_reportados,
-            dia_condicion_enviada=ticket.tkt_condicion_recepcion
-            if entrada.tipo == TipoAnalisisIA.RECEPCION
-            else None,
-            dia_accesorios_enviados=ticket.tkt_accesorios_recibidos
-            if entrada.tipo == TipoAnalisisIA.RECEPCION
-            else None,
+            # El formulario completo es el contexto de la IA en ambos tipos de analisis
+            dia_condicion_enviada=ticket.tkt_condicion_recepcion,
+            dia_accesorios_enviados=ticket.tkt_accesorios_recibidos,
         )
         return await self.repo.agregar(diagnostico, imagenes)
 
@@ -251,6 +248,7 @@ async def _armar_solicitud(
         modelo=dispositivo.dis_modelo,
         color=dispositivo.dis_color,
         sintomas=d.dia_sintomas_enviados,
+        danio_reportado=ticket.tkt_danio_reportado,
         condicion=d.dia_condicion_enviada,
         accesorios=d.dia_accesorios_enviados,
         imagenes=[

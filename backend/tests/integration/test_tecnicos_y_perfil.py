@@ -20,6 +20,17 @@ def _jpeg() -> bytes:
     return salida.getvalue()
 
 
+async def _tres_fotos(tecnico: httpx.AsyncClient) -> list[dict[str, Any]]:
+    """Las tres zonas obligatorias del ingreso, cada una con su archivo temporal."""
+    fotos = []
+    for posicion in (1, 2, 3):
+        r = await tecnico.post(
+            "/tecnico/archivos/temporales", files={"archivo": ("f.jpg", _jpeg(), "image/jpeg")}
+        )
+        fotos.append({"posicion": posicion, "clave": r.json()["clave"]})
+    return fotos
+
+
 async def test_editar_foto_y_eliminar_tecnico(admin: httpx.AsyncClient) -> None:
     tipos = {t["nombre"]: t["id"] for t in (await admin.get("/catalogos/tipos-dispositivo")).json()}
     creado = (
@@ -228,7 +239,7 @@ async def test_confirmacion_reenviar_anular_y_marca_nueva(
             "marca_nueva": "Huawei",
             "numero_serie": None,
         },
-        "fotos": [{"posicion": 1, "clave": clave}],
+        "fotos": [{"posicion": 1, "clave": clave}, *(await _tres_fotos(tecnico))[1:]],
     }
     confirmacion = (await tecnico.post("/tecnico/confirmaciones", json=formulario)).json()
     primer_token = canales[CanalNotificacion.CORREO].ultimo_token()
@@ -259,17 +270,7 @@ async def test_confirmacion_reenviar_anular_y_marca_nueva(
                 "/tecnico/confirmaciones",
                 json={
                     **formulario,
-                    "fotos": [
-                        {
-                            "posicion": 1,
-                            "clave": (
-                                await tecnico.post(
-                                    "/tecnico/archivos/temporales",
-                                    files={"archivo": ("f.jpg", _jpeg(), "image/jpeg")},
-                                )
-                            ).json()["clave"],
-                        }
-                    ],
+                    "fotos": await _tres_fotos(tecnico),
                 },
             )
         ).json()
@@ -285,7 +286,10 @@ async def test_ia_fallida_y_pdf_personal(crear_cliente: Any, canales: dict[Canal
             "/tecnico/archivos/temporales", files={"archivo": ("f.jpg", _jpeg(), "image/jpeg")}
         )
     ).json()["clave"]
-    formulario = {**flujo.E["formulario"], "fotos": [{"posicion": 1, "clave": clave}]}
+    formulario = {
+        **flujo.E["formulario"],
+        "fotos": [{"posicion": 1, "clave": clave}, *(await _tres_fotos(tecnico))[1:]],
+    }
     formulario["equipo"] = {**formulario["equipo"], "numero_serie": "SERIAL-IA-FALLA"}
     formulario["recepcion"] = {**formulario["recepcion"], "sintomas": "No enciende forzar-fallo-ia"}
     c = (await tecnico.post("/tecnico/confirmaciones", json=formulario)).json()

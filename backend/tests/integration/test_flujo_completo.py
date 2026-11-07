@@ -158,7 +158,7 @@ async def test_3_ingreso_con_confirmacion_del_cliente(
     ).json()
     assert [d["id"] for d in disponibles] == [E["tecnico_id"]] and disponibles[0]["es_usted"]
     fotos = []
-    for _ in range(2):
+    for _ in range(3):
         r = await tecnico.post(
             "/tecnico/archivos/temporales", files={"archivo": ("f.png", _foto(), "image/png")}
         )
@@ -192,7 +192,7 @@ async def test_3_ingreso_con_confirmacion_del_cliente(
             "accesorios": "Cargador",
             "tecnico_id": E["tecnico_id"],
         },
-        "fotos": [{"posicion": 1, "clave": fotos[0]}, {"posicion": 2, "clave": fotos[1]}],
+        "fotos": [{"posicion": n, "clave": clave} for n, clave in enumerate(fotos[:2], start=1)],
     }
     # El danio reportado es obligatorio y debe ser del catalogo del tipo de equipo (o escrito)
     sin_danio = await tecnico.post("/tecnico/confirmaciones", json=formulario)
@@ -201,6 +201,10 @@ async def test_3_ingreso_con_confirmacion_del_cliente(
     de_otro_tipo = await tecnico.post("/tecnico/confirmaciones", json=formulario)
     assert de_otro_tipo.status_code == 409 and de_otro_tipo.json()["error"]["codigo"] == "DANIO_INVALIDO"
     formulario["recepcion"]["danio_id"] = danios[0]["id"]
+    # Las tres zonas son obligatorias: vista general, zona afectada y otra zona afectada
+    incompleto = await tecnico.post("/tecnico/confirmaciones", json=formulario)
+    assert incompleto.status_code == 409 and incompleto.json()["error"]["codigo"] == "FOTOS_INCOMPLETAS"
+    formulario["fotos"] = [{"posicion": n, "clave": clave} for n, clave in enumerate(fotos, start=1)]
     E["formulario"] = formulario
     r = await tecnico.post("/tecnico/confirmaciones", json=formulario)
     assert r.status_code == 201, r.text
@@ -234,7 +238,7 @@ async def test_3_ingreso_con_confirmacion_del_cliente(
     assert doble.status_code == 409
 
     detalle = (await tecnico.get(f"/tecnico/tickets/{E['codigo']}")).json()
-    assert detalle["estado"] == "RECIBIDO" and len(detalle["fotos"]) == 2
+    assert detalle["estado"] == "RECIBIDO" and len(detalle["fotos"]) == 3
     assert detalle["danio_reportado"] == "No enciende"
     assert detalle["confirmacion"]["terminos_version"] == "1.0"
     estimadas = [e["fecha_estimada"] for e in detalle["etapas"][1:]]
@@ -284,7 +288,13 @@ async def test_4_analisis_ia_aprobar_y_diagnostico_final() -> None:
     lista = (await tecnico.get(f"/tecnico/tickets/{codigo}/diagnosticos-ia")).json()
     analisis = lista[0]
     assert analisis["estado"] == "COMPLETADA" and analisis["nivel_confianza"] == "ALTA"
-    assert analisis["referencias"][0]["url"].startswith("https://")
+    # Sin enlaces (la IA podia inventarlos); con observaciones por foto y pasos por fase
+    assert analisis["referencias"] == []
+    detalle = analisis["detalle"]
+    assert [o["foto"] for o in detalle["observaciones_imagenes"]] == ["Vista general", "Zona afectada"]
+    assert detalle["pasos"][0]["fase"] == "COMPROBACION"
+    assert analisis["procedimiento"].startswith("Dificultad: Media")
+    assert "PRUEBA FINAL" in analisis["procedimiento"]
     recepcion = await tecnico.post(
         f"/tecnico/tickets/{codigo}/diagnosticos-ia", json={"tipo": "RECEPCION", "imagenes": [1]}
     )
@@ -395,10 +405,13 @@ async def _nuevo_ticket_en_diagnostico(
     crear_cliente: Any, canales: dict[CanalNotificacion, Any], serial: str
 ) -> str:
     tecnico: httpx.AsyncClient = E["tecnico"]
-    clave = (
-        await tecnico.post("/tecnico/archivos/temporales", files={"archivo": ("f.png", _foto(), "image/png")})
-    ).json()["clave"]
-    formulario = {**E["formulario"], "fotos": [{"posicion": 1, "clave": clave}]}
+    fotos = []
+    for posicion in (1, 2, 3):
+        r = await tecnico.post(
+            "/tecnico/archivos/temporales", files={"archivo": ("f.png", _foto(), "image/png")}
+        )
+        fotos.append({"posicion": posicion, "clave": r.json()["clave"]})
+    formulario = {**E["formulario"], "fotos": fotos}
     formulario["equipo"] = {**formulario["equipo"], "numero_serie": serial}
     confirmacion = (await tecnico.post("/tecnico/confirmaciones", json=formulario)).json()
     publico: httpx.AsyncClient = crear_cliente()

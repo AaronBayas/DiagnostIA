@@ -1,10 +1,18 @@
+import base64
 import io
 from decimal import Decimal
+from typing import Any
 
 import pytest
 from PIL import Image
 
-from app.adapters.ai.prompts import ESQUEMA_RESPUESTA, PromptImagen, PromptRecepcion, fabrica_prompt
+from app.adapters.ai.prompts import (
+    ESQUEMA_RESPUESTA,
+    PromptImagen,
+    PromptRecepcion,
+    fabrica_prompt,
+    imagen_a_data_url,
+)
 from app.adapters.ai.puerto import ErrorAnalisisIA, ImagenAnalisis, SolicitudAnalisis
 from app.adapters.ai.respuesta import interpretar_respuesta
 from app.adapters.messaging.plantillas import (
@@ -14,6 +22,7 @@ from app.adapters.messaging.plantillas import (
     mensaje_bienvenida_tecnico,
 )
 from app.adapters.storage.almacenamiento import detectar_tipo
+from app.core.config import LADO_MAXIMO_FOTO_IA
 from app.domain.enums import CanalNotificacion, TipoAnalisisIA, TipoNotificacionCliente
 from app.schemas.paneles import LineaPublica
 from app.services.mapeo import nivel_confianza
@@ -34,10 +43,44 @@ def _solicitud(tipo: TipoAnalisisIA, imagenes: list[ImagenAnalisis] | None = Non
         modelo="E14",
         color="Negro",
         sintomas="No enciende",
+        danio_reportado="Daño por líquido",
         condicion="Golpe en la tapa",
         accesorios="Cargador",
         imagenes=imagenes or [],
     )
+
+
+def _paso(fase: str, titulo: str = "Desconectar la batería") -> dict[str, Any]:
+    return {
+        "fase": fase,
+        "titulo": titulo,
+        "detalle": "Retira los tornillos de la tapa inferior.",
+        "herramientas": ["Destornillador Phillips #0", " "],
+        "precaucion": "No hagas palanca cerca de la batería.",
+        "verificacion": "",
+    }
+
+
+def _respuesta(**cambios: Any) -> dict[str, Any]:
+    datos: dict[str, Any] = {
+        "diagnostico_general": "Probable daño por líquido en la placa.",
+        "danio_sugerido": "Daño por líquido en la placa base",
+        "coincidencia_con_reporte": "CONFIRMA",
+        "observaciones_imagenes": [
+            {"foto": "Vista general", "observacion": "Manchas secas", "relacion": "CONFIRMA"}
+        ],
+        "causas_probables": [
+            {"causa": f"Causa {n}", "probabilidad": "MEDIA", "evidencia": "Síntomas"} for n in range(5)
+        ],
+        "dificultad": "MEDIA",
+        "herramientas": ["Multímetro"],
+        "repuestos_posibles": [],
+        "advertencias": ["Desconecta la batería."],
+        "pasos": [_paso("PRUEBA_FINAL", "Probar"), _paso("COMPROBACION"), _paso("REPARACION", "Limpiar")],
+        "limitaciones": "Hay que abrir el equipo.",
+        "confianza": 1.7,
+    }
+    return {**datos, **cambios}
 
 
 class TestPrompt:
@@ -45,38 +88,68 @@ class TestPrompt:
         assert isinstance(fabrica_prompt(TipoAnalisisIA.IMAGEN), PromptImagen)
         assert isinstance(fabrica_prompt(TipoAnalisisIA.RECEPCION), PromptRecepcion)
 
-    def test_recepcion_incluye_estado_fisico_y_accesorios(self) -> None:
+    def test_recepcion_envia_el_formulario_completo(self) -> None:
         partes = PromptRecepcion().contenido_usuario(_solicitud(TipoAnalisisIA.RECEPCION))
         assert len(partes) == 1
         texto = partes[0]["text"]
-        assert "Golpe en la tapa" in texto and "Cargador" in texto and "Negro" in texto
+        for dato in ("Daño por líquido", "No enciende", "Golpe en la tapa", "Cargador", "Negro"):
+            assert dato in texto
 
-    def test_imagen_adjunta_fotos_reducidas(self) -> None:
-        imagenes = [ImagenAnalisis("Vista general", _jpeg(), "image/jpeg")]
+    def test_imagen_envia_formulario_y_fotos_en_alto_detalle(self) -> None:
+        imagenes = [
+            ImagenAnalisis(zona, _jpeg(), "image/jpeg")
+            for zona in ("Vista general", "Zona afectada", "Otra zona afectada")
+        ]
         partes = PromptImagen().contenido_usuario(_solicitud(TipoAnalisisIA.IMAGEN, imagenes))
-        assert partes[1]["type"] == "input_image"
-        assert partes[1]["image_url"].startswith("data:image/jpeg;base64,")
-        assert "Vista general" in partes[0]["text"]
+        texto = partes[0]["text"]
+        assert (
+            "<formulario_recepcion>" in texto and "Daño por líquido" in texto and "Golpe en la tapa" in texto
+        )
+        assert "1. Vista general\n2. Zona afectada\n3. Otra zona afectada" in texto
+        assert [p["type"] for p in partes[1:]] == ["input_image"] * 3
+        assert all(
+            p["detail"] == "high" and p["image_url"].startswith("data:image/jpeg;base64,") for p in partes[1:]
+        )
 
-    def test_esquema_estricto(self) -> None:
+    def test_reduce_la_foto_antes_de_enviarla(self) -> None:
+        url = imagen_a_data_url(ImagenAnalisis("Vista general", _jpeg(4000), "image/jpeg"))
+        with Image.open(io.BytesIO(base64.b64decode(url.split(",", 1)[1]))) as enviada:
+            assert max(enviada.size) == LADO_MAXIMO_FOTO_IA
+
+    def test_esquema_estricto_y_sin_enlaces(self) -> None:
+        def revisar(nodo: dict[str, Any]) -> None:
+            if nodo.get("type") == "object":
+                assert nodo["additionalProperties"] is False
+                assert set(nodo["required"]) == set(nodo["properties"])
+                for hijo in nodo["properties"].values():
+                    revisar(hijo)
+            if nodo.get("type") == "array":
+                revisar(nodo["items"])
+
         assert ESQUEMA_RESPUESTA["strict"] is True
-        assert ESQUEMA_RESPUESTA["schema"]["additionalProperties"] is False
+        revisar(ESQUEMA_RESPUESTA["schema"])
+        assert "referencias" not in ESQUEMA_RESPUESTA["schema"]["properties"]
 
 
 class TestRespuesta:
-    def test_limita_confianza_y_filtra_urls(self) -> None:
-        datos = {
-            "danio_sugerido": "Falla de fuente",
-            "procedimiento_sugerido": "1. Medir",
-            "confianza": 1.7,
-            "referencias": [
-                {"tipo": "VIDEO", "titulo": "a", "url": "ftp://malo", "fuente": "x"},
-                {"tipo": "ARTICULO", "titulo": "b", "url": "https://ifixit.com", "fuente": "iFixit"},
-            ],
-        }
-        _, _, confianza, referencias = interpretar_respuesta(datos)
-        assert confianza == 1.0
-        assert [r.url for r in referencias] == ["https://ifixit.com"]
+    def test_normaliza_confianza_causas_y_orden_de_fases(self) -> None:
+        danio, _, confianza, limpia = interpretar_respuesta(_respuesta())
+        assert danio == "Daño por líquido en la placa base" and confianza == 1.0
+        assert len(limpia["causas_probables"]) == 3
+        assert [p["fase"] for p in limpia["pasos"]] == ["COMPROBACION", "REPARACION", "PRUEBA_FINAL"]
+        assert limpia["pasos"][0]["herramientas"] == ["Destornillador Phillips #0"]
+
+    def test_procedimiento_en_texto_para_el_diagnostico_final(self) -> None:
+        _, procedimiento, _, _ = interpretar_respuesta(_respuesta())
+        assert procedimiento.startswith("Dificultad: Media\nHerramientas y materiales: Multímetro")
+        assert "COMPROBACIÓN\n1. Desconectar la batería" in procedimiento
+        assert "REPARACIÓN\n2. Limpiar" in procedimiento and "PRUEBA FINAL\n3. Probar" in procedimiento
+        assert "   Precaución: No hagas palanca cerca de la batería." in procedimiento
+        assert "Verificación:" not in procedimiento  # los campos vacios no se escriben
+
+    def test_sin_pasos_es_formato_inesperado(self) -> None:
+        with pytest.raises(ErrorAnalisisIA, match="formato esperado"):
+            interpretar_respuesta(_respuesta(pasos=[]))
 
     def test_formato_inesperado(self) -> None:
         with pytest.raises(ErrorAnalisisIA, match="formato esperado"):
