@@ -33,6 +33,7 @@ import {
   cx,
   useAvisos,
 } from "@/design-system";
+import { DetalleAnalisis } from "@/features/shared/AnalisisIA";
 import { NOMBRE_AVISO, NOMBRE_ENVIO, NOMBRE_ESTADO, NOMBRE_ITEM } from "@/lib/estados";
 import { cantidad, dinero, fecha, fechaHora } from "@/lib/formato";
 
@@ -179,7 +180,7 @@ export function TarjetaAnalisis({ d, acciones, alReintentar }: { d: DiagnosticoI
       <header className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Bot size={18} className="text-acento-texto" aria-hidden />
-          <p className="font-semibold text-titulo">Análisis por {d.tipo === "IMAGEN" ? "imágenes" : "recepción"}</p>
+          <p className="font-semibold text-titulo">{d.tipo === "IMAGEN" ? "Análisis del formulario y las fotos" : "Análisis del formulario (sin fotos)"}</p>
           <span className="text-sm text-suave">· {fechaHora(d.fecha)}</span>
         </div>
         {d.estado === "COMPLETADA" && <Insignia tono="exito">Completado</Insignia>}
@@ -207,14 +208,20 @@ export function TarjetaAnalisis({ d, acciones, alReintentar }: { d: DiagnosticoI
               <span className="text-sm text-suave">{AVISO_CONFIANZA}</span>
             </div>
           )}
-          <div>
-            <p className="eyebrow text-suave">Daño sugerido</p>
-            <p className="mt-1 text-base text-titulo">{d.danio}</p>
-          </div>
-          <div>
-            <p className="eyebrow text-suave">Procedimiento sugerido</p>
-            <p className="mt-1 text-base whitespace-pre-line text-titulo">{d.procedimiento}</p>
-          </div>
+          {d.detalle ? (
+            <DetalleAnalisis detalle={d.detalle} danio={d.danio} />
+          ) : (
+            <>
+              <div>
+                <p className="eyebrow text-suave">Daño sugerido</p>
+                <p className="mt-1 text-base text-titulo">{d.danio}</p>
+              </div>
+              <div>
+                <p className="eyebrow text-suave">Procedimiento sugerido</p>
+                <p className="mt-1 text-base whitespace-pre-line text-titulo">{d.procedimiento}</p>
+              </div>
+            </>
+          )}
           {d.referencias.length > 0 && (
             <div>
               <p className="eyebrow text-suave">Referencias sugeridas por la IA, sin verificar</p>
