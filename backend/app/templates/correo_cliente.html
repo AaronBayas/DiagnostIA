@@ -1,0 +1,155 @@
+{#- Correo al cliente. Las imagenes van embebidas (cid:) desde templates/correo_cliente/. -#}
+{%- macro pildora(titulo, icono) -%}
+<table role="presentation" cellpadding="0" cellspacing="0" width="100%">
+<tr>
+  <td class="dg-pildora" style="background:#0B2354;border-radius:20px 22px 22px 0;padding:9px 22px 9px {{ '14px' if icono else '22px' }};white-space:nowrap;" width="1">
+    {%- if icono %}<img src="cid:icono-{{ icono }}" width="22" height="22" alt="" style="display:inline-block;vertical-align:middle;border:0;margin-right:10px;">{% endif -%}
+    <span class="dg-pildora-texto" style="vertical-align:middle;color:#FFFFFF;font-size:16px;font-weight:700;{{ 'text-transform:uppercase;letter-spacing:0.04em;' if mayusculas else '' }}">{{ titulo }}</span>
+  </td>
+  <td style="border-bottom:1.5px solid #8CC4F2;">&nbsp;</td>
+  <td width="12" style="border-bottom:1.5px solid #8CC4F2;">&nbsp;</td>
+</tr>
+</table>
+{%- endmacro -%}
+{%- macro caja_inicio() -%}
+<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="border:1.5px solid #8CC4F2;border-top:0;border-radius:0 0 12px 12px;background:#F7FBFF;">
+{%- endmacro -%}
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>{{ asunto }}</title>
+<style>
+  @media (max-width: 520px) {
+    .dg-pad { padding-left: 16px !important; padding-right: 16px !important; }
+    .dg-titulo { font-size: 20px !important; }
+    .dg-codigo { font-size: 30px !important; letter-spacing: 0.12em !important; }
+    .dg-etiqueta { width: 42% !important; padding-left: 12px !important; }
+    .dg-esquina { display: none !important; }
+    .dg-boton a { padding-left: 22px !important; padding-right: 22px !important; font-size: 16px !important; }
+    .dg-pildora-texto { font-size: 15px !important; }
+  }
+  /* Celulares pequenos (320 px o menos) */
+  @media (max-width: 380px) {
+    .dg-exterior { padding: 12px 4px !important; }
+    .dg-pad { padding-left: 12px !important; padding-right: 12px !important; }
+    .dg-margen { width: 12px !important; }
+    .dg-check { width: 44px !important; height: 44px !important; }
+    .dg-titulo { font-size: 18px !important; }
+    .dg-codigo { font-size: 26px !important; letter-spacing: 0.08em !important; }
+    .dg-etiqueta { padding-left: 10px !important; }
+    .dg-boton a { padding: 13px 16px !important; font-size: 15px !important; }
+    .dg-pildora { padding-left: 12px !important; padding-right: 14px !important; }
+    .dg-pildora-texto { font-size: 13px !important; letter-spacing: 0 !important; }
+  }
+</style>
+</head>
+<body style="margin:0;padding:0;-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%;background:#E8F1FB;font-family:'Segoe UI',Roboto,Arial,Helvetica,sans-serif;color:#10244A;font-size:15px;line-height:1.5;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="dg-exterior" style="background:#E8F1FB;padding:24px 8px;">
+<tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#FFFFFF;border:2px solid #4FB3F0;border-radius:18px;overflow:hidden;">
+
+<!-- Cabecera -->
+<tr><td style="background:#0B2354;padding:0;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+  <tr>
+    <td class="dg-margen" width="24" style="width:24px;"></td>
+    <td width="64" valign="middle" style="padding:20px 0 6px;"><img class="dg-check" src="cid:check-cabecera" width="64" height="64" alt="" style="display:block;border:0;"></td>
+    <td valign="middle" style="padding:20px 8px 6px 16px;">
+      <table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="border-left:1.5px solid #7E93B8;padding-left:16px;">
+        <div class="dg-titulo" style="color:#FFFFFF;font-size:23px;font-weight:700;line-height:1.2;">{{ encabezado[0] }}</div>
+        <div style="color:#D6E4F5;font-size:14px;margin-top:4px;">{{ encabezado[1] }}</div>
+      </td></tr></table>
+    </td>
+    <td class="dg-esquina" width="90" valign="top" style="width:90px;"><img src="cid:cabecera-esquina" width="90" height="100" alt="" style="display:block;border:0;"></td>
+  </tr>
+  </table>
+</td></tr>
+<tr><td style="padding:0;line-height:0;font-size:0;background-color:#FFFFFF;background-image:linear-gradient(#0B2354 50%,#FFFFFF 50%);"><img src="cid:cabecera-ola" width="600" alt="" style="display:block;width:100%;max-width:600px;height:auto;border:0;"></td></tr>
+
+<!-- Cuerpo -->
+<tr><td class="dg-pad" style="padding:6px 28px 8px;">
+  <div style="font-size:26px;font-weight:700;color:#0B2354;margin:0 0 8px;">Hola {{ c.nombre }},</div>
+  {% for p in parrafos %}<p style="word-break:break-word;margin:0 0 6px;font-size:16px;color:#1A3366;">{{ p }}</p>{% endfor %}
+
+  {% if mostrar_codigo and c.codigo %}
+  <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="margin:16px 0 0;"><tr><td align="center">
+    <table role="presentation" cellpadding="0" cellspacing="0" width="80%" style="max-width:420px;"><tr>
+      <td align="center" class="dg-codigo" style="background:#D9ECFD;border:1.5px solid #8CC4F2;border-radius:40px;padding:10px 16px;font-size:40px;font-weight:800;letter-spacing:0.16em;color:#0B2354;font-family:'Segoe UI',Arial,Helvetica,sans-serif;">{{ c.codigo }}</td>
+    </tr></table>
+  </td></tr></table>
+  {% endif %}
+
+  {% if boton %}
+  <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="margin:18px 0 6px;"><tr><td align="center" class="dg-boton">
+    <a href="{{ boton[1] }}" style="display:inline-block;background-color:#0EA5E9;background-image:linear-gradient(90deg,#16C1EE 0%,#0B78DE 100%);color:#FFFFFF;text-decoration:none;font-weight:700;font-size:18px;padding:15px 40px;border-radius:40px;box-shadow:0 6px 16px rgba(14,140,230,0.35);">
+      {%- if boton_icono %}<img src="cid:check-boton" width="22" height="22" alt="" style="display:inline-block;vertical-align:middle;border:0;margin-right:12px;">{% endif -%}
+      <span style="vertical-align:middle;">{{ boton[0] }}</span>
+      {%- if boton_flecha %}<span style="vertical-align:middle;margin-left:14px;font-size:22px;">&rsaquo;</span>{% endif -%}
+    </a>
+  </td></tr></table>
+  {% endif %}
+
+  {% for titulo, icono, filas in secciones %}
+  <div style="height:18px;line-height:18px;">&nbsp;</div>
+  {{ pildora(titulo, icono) }}
+  {{ caja_inicio() }}
+    {% for etiqueta, valor in filas %}
+    <tr>
+      <td class="dg-etiqueta" width="40%" valign="top" style="padding:9px 12px 9px 20px;color:#1E5AA8;font-size:15px;{% if not loop.last %}border-bottom:1px solid #D6E8F8;{% endif %}{% if separador %}border-right:1px solid #D6E8F8;{% endif %}">{{ etiqueta }}{{ ':' if dos_puntos else '' }}</td>
+      <td valign="top" style="padding:9px 16px;color:#10244A;font-size:15px;word-break:break-word;overflow-wrap:anywhere;{{ 'font-weight:600;' if valores_negrita else '' }}{% if not loop.last %}border-bottom:1px solid #D6E8F8;{% endif %}">{{ valor }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% endfor %}
+
+  {% if nota %}
+  <div style="height:18px;line-height:18px;">&nbsp;</div>
+  {{ pildora("Información importante", "info") }}
+  {{ caja_inicio() }}
+    <tr>
+      <td width="36" valign="top" style="padding:16px 0 16px 20px;"><img src="cid:check-azul" width="26" height="26" alt="" style="display:block;border:0;"></td>
+      <td style="padding:16px 20px 16px 14px;color:#1A3366;font-size:15px;">{{ nota }}</td>
+    </tr>
+  </table>
+  {% endif %}
+
+  {% if terminos %}
+  <div style="height:18px;line-height:18px;">&nbsp;</div>
+  {{ pildora("Términos y condiciones", None if mayusculas else "documento") }}
+  {{ caja_inicio() }}
+    <tr><td style="padding:12px 16px 12px 16px;">
+      <table role="presentation" cellpadding="0" cellspacing="0" width="100%">
+      {% for letra, texto in terminos %}
+      <tr>
+        {% if terminos_con_letra %}
+        <td width="30" valign="top" style="padding:4px 0;font-weight:700;color:#0B2354;font-size:14px;">{{ letra }})</td>
+        {% else %}
+        <td width="28" valign="top" style="padding:5px 0;"><img src="cid:{{ 'vineta' if loop.index <= 2 else 'vineta-cian' }}" width="18" height="18" alt="" style="display:block;border:0;"></td>
+        {% endif %}
+        <td valign="top" style="padding:4px 0;color:#10244A;font-size:13.5px;line-height:1.4;">{{ texto }}</td>
+      </tr>
+      {% endfor %}
+      </table>
+    </td></tr>
+  </table>
+  {% endif %}
+
+  {% if despedida %}
+  <div style="text-align:center;margin:30px 0 4px;font-size:24px;font-weight:700;color:#0B2354;">{{ despedida }}</div>
+  <table role="presentation" cellpadding="0" cellspacing="0" width="100%"><tr><td align="center">
+    <table role="presentation" cellpadding="0" cellspacing="0" width="55%"><tr><td style="height:3px;line-height:3px;font-size:0;background-color:#0B78DE;background-image:linear-gradient(90deg,rgba(11,120,222,0) 0%,#0B78DE 50%,rgba(11,120,222,0) 100%);">&nbsp;</td></tr></table>
+  </td></tr></table>
+  {% endif %}
+  <div style="height:22px;line-height:22px;">&nbsp;</div>
+</td></tr>
+
+<!-- Pie con el logo -->
+<tr><td style="padding:0;line-height:0;font-size:0;"><img src="cid:pie" width="600" alt="{{ c.negocio }}" style="display:block;width:100%;max-width:600px;height:auto;border:0;"></td></tr>
+</table>
+</td></tr>
+</table>
+</body>
+</html>

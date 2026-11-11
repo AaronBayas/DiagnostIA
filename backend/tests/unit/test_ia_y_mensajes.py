@@ -15,14 +15,16 @@ from app.adapters.ai.prompts import (
 )
 from app.adapters.ai.puerto import ErrorAnalisisIA, ImagenAnalisis, SolicitudAnalisis
 from app.adapters.ai.respuesta import interpretar_respuesta
+from app.adapters.messaging.canales import CorreoSmtp
 from app.adapters.messaging.plantillas import (
     ACENTO_PERSONAL,
     ContextoMensaje,
     construir_mensaje,
+    items_terminos,
     mensaje_bienvenida_tecnico,
 )
 from app.adapters.storage.almacenamiento import detectar_tipo
-from app.core.config import LADO_MAXIMO_FOTO_IA
+from app.core.config import HORARIO_ATENCION, LADO_MAXIMO_FOTO_IA, Configuracion
 from app.domain.enums import CanalNotificacion, TipoAnalisisIA, TipoNotificacionCliente
 from app.schemas.paneles import LineaPublica
 from app.services.mapeo import nivel_confianza
@@ -216,6 +218,38 @@ class TestPlantillas:
             "pasó a: Pruebas"
             in construir_mensaje(TipoNotificacionCliente.CAMBIO_ESTADO, CanalNotificacion.WHATSAPP, c).texto
         )
+
+    def test_correo_cliente_embebe_el_logo_y_los_iconos(self) -> None:
+        c = self._contexto()
+        c.secciones = [("Tu equipo", [("Equipo", "Laptop Lenovo")])]
+        m = construir_mensaje(TipoNotificacionCliente.ORDEN_SERVICIO, CanalNotificacion.CORREO, c)
+        assert m.html and "¡Recibimos tu equipo!" in m.html and "<strong>K7M2Q9</strong>" in m.html
+        correo = CorreoSmtp(Configuracion())._construir("maria@correo.ec", m)
+        embebidas = {p["Content-ID"] for p in correo.walk() if p.get_content_maintype() == "image"}
+        assert {"<pie>", "<check-cabecera>", "<icono-equipo>"} <= embebidas
+        imagenes = [p for p in correo.walk() if p.get_content_maintype() == "image"]
+        assert all(p.get_content_disposition() == "inline" for p in imagenes)  # no son adjuntos
+        dominio = Configuracion().smtp_remitente.rpartition("@")[2].rstrip(">")
+        assert correo["Date"] and str(correo["Message-ID"]).endswith(f"@{dominio}>")
+        assert "https://taller.ec/seguimiento?codigo=K7M2Q9" in m.texto  # el texto plano no cambia
+
+    def test_correos_sin_direccion_telefono_ni_horario(self) -> None:
+        c = self._contexto()
+        c.usuario, c.contrasena = "abayasc", "Kx7mP2qR9tWz"
+        mensajes = [
+            construir_mensaje(tipo, CanalNotificacion.CORREO, c)
+            for tipo in TipoNotificacionCliente
+            if tipo != TipoNotificacionCliente.CAMBIO_ESTADO  # solo se envia por WhatsApp
+        ]
+        mensajes.append(mensaje_bienvenida_tecnico(c))
+        for m in mensajes:
+            for contenido in (m.texto, m.html or ""):
+                assert "Av. República" not in contenido and "0987654321" not in contenido
+                assert HORARIO_ATENCION not in contenido
+
+    def test_terminos_en_items(self) -> None:
+        assert items_terminos("TÉRMINOS\n\na) Uno\nsigue\n\nb) Dos") == [("a", "Uno sigue"), ("b", "Dos")]
+        assert items_terminos("Sin letras") == [("a", "Sin letras")]
 
     def test_bienvenida_tecnico_lleva_credenciales_y_enlace(self) -> None:
         c = self._contexto()

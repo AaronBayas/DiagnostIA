@@ -1,19 +1,23 @@
 """Plantillas de mensajes al cliente y al personal (patron Template Method, seccion 10.7)."""
 
+import re
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field, replace
 from pathlib import Path
+from typing import Any, ClassVar
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
+from markupsafe import Markup
 
 from app.adapters.messaging.puerto import Mensaje
 from app.core.config import HORARIO_ATENCION, MAX_INTENTOS_LOGIN, MINUTOS_BLOQUEO_LOGIN
 from app.domain.enums import CanalNotificacion, TipoNotificacionCliente
 
-_entorno = Environment(
-    loader=FileSystemLoader(Path(__file__).resolve().parents[2] / "templates"),
-    autoescape=select_autoescape(["html"]),
-)
+DIR_PLANTILLAS = Path(__file__).resolve().parents[2] / "templates"
+# Imagenes del correo del cliente: el HTML las referencia como cid:<nombre> y el canal SMTP las embebe
+DIR_IMAGENES_CORREO = DIR_PLANTILLAS / "correo_cliente"
+
+_entorno = Environment(loader=FileSystemLoader(DIR_PLANTILLAS), autoescape=select_autoescape(["html"]))
 
 Seccion = tuple[str, list[tuple[str, str]]]
 
@@ -74,6 +78,7 @@ class PlantillaMensaje(ABC):
     """Esqueleto comun: asunto, texto, boton opcional y HTML con el pie del negocio."""
 
     plantilla_whatsapp: str | None = None
+    plantilla_html = "correo.html"
 
     @abstractmethod
     def asunto(self, c: ContextoMensaje) -> str: ...
@@ -90,27 +95,114 @@ class PlantillaMensaje(ABC):
     def secciones(self, c: ContextoMensaje) -> list[Seccion]:
         return c.secciones
 
+    def texto_correo(self, c: ContextoMensaje) -> str:
+        """Texto plano del correo; por defecto el mismo que el de WhatsApp."""
+        return self.texto(c)
+
     def construir(self, c: ContextoMensaje, canal: CanalNotificacion) -> Mensaje:
-        texto = self.texto(c)
         if canal == CanalNotificacion.WHATSAPP:
-            return Mensaje(self.asunto(c), texto, None, self.plantilla_whatsapp, self.parametros(c))
-        html = _entorno.get_template("correo.html").render(
-            c=c,
-            asunto=self.asunto(c),
-            parrafos=texto.split("\n\n"),
-            boton=self.boton(c),
-            secciones=self.secciones(c),
-            terminos=self.terminos(c),
-        )
-        return Mensaje(
-            self.asunto(c), f"{texto}\n\n--\n{c.negocio} · {c.direccion} · {c.telefono_negocio}", html
-        )
+            return Mensaje(self.asunto(c), self.texto(c), None, self.plantilla_whatsapp, self.parametros(c))
+        # Los correos no llevan direccion, telefono ni horario de atencion del taller
+        texto = self.texto_correo(c)
+        html = _entorno.get_template(self.plantilla_html).render(**self.variables_html(c, texto))
+        return Mensaje(self.asunto(c), f"{texto}\n\n--\n{c.negocio}", html)
 
     def terminos(self, c: ContextoMensaje) -> str | None:
         return None
 
+    def variables_html(self, c: ContextoMensaje, texto: str) -> dict[str, Any]:
+        return {
+            "c": c,
+            "asunto": self.asunto(c),
+            "parrafos": texto.split("\n\n"),
+            "boton": self.boton(c),
+            "secciones": self.secciones(c),
+            "terminos": self.terminos(c),
+        }
 
-class ConfirmacionIngreso(PlantillaMensaje):
+
+ICONOS_SECCION = {
+    "Tus datos": "usuario",
+    "Tu equipo": "equipo",
+    "Detalles de tu equipo": "equipo",
+    "Lo que nos contaste": "alerta",
+    "Fechas estimadas": "calendario",
+}
+_ITEM_TERMINOS = re.compile(r"^([a-zA-Z0-9]{1,2})[).]\s+(.*)$")
+
+
+def items_terminos(texto: str) -> list[tuple[str, str]]:
+    """'a) Texto' por linea -> [('a', 'Texto')]; una linea sin letra continua el item anterior.
+
+    Las lineas antes del primer item (el titulo del documento) se omiten: la seccion ya lo muestra.
+    """
+    items: list[tuple[str, str]] = []
+    sueltas: list[str] = []
+    for linea in (lin.strip() for lin in texto.splitlines()):
+        if not linea:
+            continue
+        coincide = _ITEM_TERMINOS.match(linea)
+        if coincide:
+            items.append((coincide[1], coincide[2]))
+        elif items:
+            items[-1] = (items[-1][0], f"{items[-1][1]} {linea}")
+        else:
+            sueltas.append(linea)
+    return items or [(chr(97 + i), t) for i, t in enumerate(sueltas)]
+
+
+class PlantillaCliente(PlantillaMensaje):
+    """Correo al cliente con el diseno de DiagnostIA: cabecera, secciones en pildora y logo al pie.
+
+    El texto plano y WhatsApp no cambian; el HTML usa su propio cuerpo, sin los enlaces escritos.
+    """
+
+    plantilla_html = "correo_cliente.html"
+    titulo = ""
+    subtitulo = "Tu equipo ha sido registrado correctamente en DiagnostIA."
+    estilo: ClassVar[dict[str, bool]] = {}
+
+    @abstractmethod
+    def cuerpo_html(self, c: ContextoMensaje) -> list[str]: ...
+
+    def nota(self, c: ContextoMensaje) -> str | None:
+        return None
+
+    def despedida(self, c: ContextoMensaje) -> str | None:
+        return None
+
+    def variables_html(self, c: ContextoMensaje, texto: str) -> dict[str, Any]:
+        terminos = self.terminos(c)
+        return {
+            **self.estilo,
+            "c": c,
+            "asunto": self.asunto(c),
+            "encabezado": (self.titulo, self.subtitulo),
+            "parrafos": self.cuerpo_html(c),
+            "boton": self.boton(c),
+            "secciones": [(t, ICONOS_SECCION.get(t), filas) for t, filas in self.secciones(c)],
+            "terminos": items_terminos(terminos) if terminos else [],
+            "nota": self.nota(c),
+            "despedida": self.despedida(c),
+        }
+
+
+class ConfirmacionIngreso(PlantillaCliente):
+    titulo = "¡Confirmación de ingreso!"
+    estilo: ClassVar[dict[str, bool]] = {
+        "boton_icono": True,
+        "boton_flecha": True,
+        "dos_puntos": True,
+        "valores_negrita": True,
+    }
+
+    def cuerpo_html(self, c: ContextoMensaje) -> list[str]:
+        return [
+            "Revisa los datos del ingreso de tu equipo y los términos y condiciones. "
+            'Si todo está correcto, pulsa "Aceptar ingreso del equipo".',
+            f"Este enlace vence el {c.fecha_expiracion}.",
+        ]
+
     def asunto(self, c: ContextoMensaje) -> str:
         return f"Confirma el ingreso de tu equipo en {c.negocio}"
 
@@ -128,8 +220,17 @@ class ConfirmacionIngreso(PlantillaMensaje):
         return c.terminos
 
 
-class OrdenServicio(PlantillaMensaje):
+class OrdenServicio(PlantillaCliente):
     plantilla_whatsapp = "orden_servicio"
+    titulo = "¡Recibimos tu equipo!"
+    estilo: ClassVar[dict[str, bool]] = {"mostrar_codigo": True}
+
+    def cuerpo_html(self, c: ContextoMensaje) -> list[str]:
+        # La frase es fija y format() escapa cada dato, asi que solo el <strong> llega como HTML
+        frase = Markup(
+            "{} recibió tu {} {}. Tu código de seguimiento es <strong>{}</strong>. Consulta el avance aquí:"
+        )
+        return [frase.format(c.negocio, c.tipo, c.marca, c.codigo)]
 
     def asunto(self, c: ContextoMensaje) -> str:
         return f"Recibimos tu equipo · código {c.codigo}"
@@ -160,8 +261,26 @@ class CambioEstado(PlantillaMensaje):
         return [c.nombre, c.tipo, c.estado, c.frase_estado, c.url_seguimiento]
 
 
-class OrdenTrabajoEnviada(PlantillaMensaje):
+class OrdenTrabajoEnviada(PlantillaCliente):
     plantilla_whatsapp = "orden_trabajo_enviada"
+    titulo = "¡Orden de trabajo creada!"
+    subtitulo = "Revisa el presupuesto de la reparación de tu equipo."
+    estilo: ClassVar[dict[str, bool]] = {
+        "mostrar_codigo": True,
+        "mayusculas": True,
+        "separador": True,
+        "terminos_con_letra": True,
+    }
+
+    def cuerpo_html(self, c: ContextoMensaje) -> list[str]:
+        return [
+            f"Te enviamos una orden de trabajo de tu {c.tipo} (versión {c.version}) por {c.total}. "
+            f"Si la rechazas, se cobrará {c.costo_revision} por la revisión. "
+            "Revísala y acéptala o recházala aquí:"
+        ]
+
+    def terminos(self, c: ContextoMensaje) -> str | None:
+        return c.terminos or None
 
     def asunto(self, c: ContextoMensaje) -> str:
         return f"Te enviamos una orden de trabajo · código {c.codigo}"
@@ -180,8 +299,26 @@ class OrdenTrabajoEnviada(PlantillaMensaje):
         return [c.nombre, c.tipo, str(c.version), c.total, c.url_seguimiento, c.costo_revision]
 
 
-class AvisoFinalizacion(PlantillaMensaje):
+class AvisoFinalizacion(PlantillaCliente):
     plantilla_whatsapp = "aviso_finalizacion"
+    titulo = "¡Tu equipo está listo para retirar!"
+    subtitulo = "La reparación de tu equipo terminó."
+    estilo: ClassVar[dict[str, bool]] = {"boton_flecha": True, "dos_puntos": True, "valores_negrita": True}
+
+    def cuerpo_html(self, c: ContextoMensaje) -> list[str]:
+        return [
+            "Tu equipo ya está listo para ser retirado. Puedes acercarte a nuestras instalaciones "
+            "para recogerlo y continuar con su uso."
+        ]
+
+    def nota(self, c: ContextoMensaje) -> str | None:
+        return (
+            "Presenta tu código de seguimiento al retirar el equipo. "
+            "Si tienes alguna duda, puedes contactarnos por nuestros canales de atención."
+        )
+
+    def despedida(self, c: ContextoMensaje) -> str | None:
+        return f"¡Gracias por confiar en {c.negocio}!"
 
     def asunto(self, c: ContextoMensaje) -> str:
         return f"Tu equipo está listo para retirar · código {c.codigo}"
@@ -191,6 +328,9 @@ class AvisoFinalizacion(PlantillaMensaje):
             f"Hola {c.nombre}. Tu {c.tipo} está listo para retirar en {c.direccion}, "
             f"{HORARIO_ATENCION}. Código: {c.codigo}."
         )
+
+    def texto_correo(self, c: ContextoMensaje) -> str:
+        return f"Hola {c.nombre}. Tu {c.tipo} está listo para retirar. Código: {c.codigo}."
 
     def parametros(self, c: ContextoMensaje) -> list[str]:
         return [c.nombre, c.tipo, c.direccion, c.codigo]

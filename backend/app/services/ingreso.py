@@ -226,7 +226,6 @@ class IngresoServicio:
                 "Tus datos",
                 [
                     ("Nombre", f.cliente.nombre_completo),
-                    ("Teléfono", f.cliente.telefono),
                     ("Correo", f.cliente.correo),
                 ],
             ),

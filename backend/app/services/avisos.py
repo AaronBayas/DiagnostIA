@@ -127,6 +127,21 @@ class AvisosServicio:
                 c.secciones = secciones_danio(orden.ort_danio_reportado, orden.ort_danio_encontrado)
         if aviso.ncl_tipo == TipoNotificacionCliente.ORDEN_SERVICIO:
             c.secciones = await self._secciones_ingreso(ticket)
+        if aviso.ncl_tipo == TipoNotificacionCliente.ORDEN_TRABAJO_ENVIADA:
+            c.terminos = (await catalogos.terminos_vigentes()).tyc_contenido
+        if aviso.ncl_tipo == TipoNotificacionCliente.AVISO_FINALIZACION:
+            c.secciones = [
+                (
+                    "Detalles de tu equipo",
+                    [
+                        ("Código de seguimiento", c.codigo),
+                        ("Equipo", dispositivo.descripcion),
+                        ("Estado", c.estado),
+                        ("Color", dispositivo.dis_color or "No indicado"),
+                        ("Serial", enmascarar_serial(dispositivo.dis_numero_serie) or "No registrado"),
+                    ],
+                )
+            ]
         return c
 
     async def _secciones_ingreso(self, ticket: Ticket) -> list[Seccion]:

@@ -1,11 +1,14 @@
 """Implementaciones de los canales: WhatsApp Cloud API, consola (desarrollo) y SMTP."""
 
+import re
 import uuid
 from email.message import EmailMessage
+from email.utils import formatdate, make_msgid, parseaddr
 
 import aiosmtplib
 import httpx
 
+from app.adapters.messaging.plantillas import DIR_IMAGENES_CORREO
 from app.adapters.messaging.puerto import CanalMensajes, ErrorEnvio, Mensaje
 from app.core.config import Configuracion
 from app.core.registro import obtener_logger
@@ -69,6 +72,26 @@ class WhatsAppConsola:
         return f"consola-{uuid.uuid4().hex[:12]}"
 
 
+def _embeber_imagenes(correo: EmailMessage, html: str) -> None:
+    """Adjunta en linea (multipart/related) las imagenes cid:<nombre> que usa el HTML.
+
+    Gmail y Outlook no muestran imagenes en data: ni SVG, y el sitio puede no ser publico.
+    """
+    parte_html = correo.get_body(("html",))
+    if parte_html is None:
+        return
+    for nombre in dict.fromkeys(re.findall(r"cid:([a-z0-9-]+)", html)):
+        archivo = DIR_IMAGENES_CORREO / f"{nombre}.png"
+        if archivo.is_file():
+            parte_html.add_related(
+                archivo.read_bytes(),
+                maintype="image",
+                subtype="png",
+                cid=f"<{nombre}>",
+                disposition="inline",  # parte del diseno, no un archivo adjunto
+            )
+
+
 class CorreoSmtp:
     canal = CanalNotificacion.CORREO
 
@@ -80,10 +103,14 @@ class CorreoSmtp:
         correo["From"] = self._cfg.smtp_remitente
         correo["To"] = destinatario
         correo["Subject"] = mensaje.asunto
-        correo["Message-ID"] = f"<{uuid.uuid4().hex}@diagnostia>"
+        # Encabezados que revisan los filtros de spam: fecha y un Message-ID con el dominio real del remitente
+        correo["Date"] = formatdate(localtime=True)
+        dominio = parseaddr(self._cfg.smtp_remitente)[1].rpartition("@")[2] or "localhost"
+        correo["Message-ID"] = make_msgid(idstring=uuid.uuid4().hex[:12], domain=dominio)
         correo.set_content(mensaje.texto)
         if mensaje.html:
             correo.add_alternative(mensaje.html, subtype="html")
+            _embeber_imagenes(correo, mensaje.html)
         return correo
 
     async def enviar(self, destinatario: str, mensaje: Mensaje) -> str:
