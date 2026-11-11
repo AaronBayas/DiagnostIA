@@ -10,12 +10,12 @@ from fastapi.responses import JSONResponse
 from app.adapters.ai import crear_diagnostico_ia
 from app.adapters.messaging.canales import crear_canales
 from app.adapters.pdf.generador import GeneradorWeasyPrint
-from app.adapters.storage.almacenamiento import DiscoLocal
+from app.adapters.storage.almacenamiento import AlmacenamientoBD, DiscoLocal
 from app.api.v1 import admin, auth, publico, tecnico
 from app.core.config import Configuracion, obtener_configuracion
 from app.core.errores import registrar_manejadores
 from app.core.registro import configurar_logs, id_peticion, obtener_logger
-from app.db.sesion import cerrar_motor, comprobar_bd
+from app.db.sesion import cerrar_motor, comprobar_bd, fabrica_sesiones
 from app.services.contexto import Adaptadores
 from app.workers.trabajador import Trabajador
 
@@ -30,11 +30,17 @@ _log = obtener_logger("api")
 
 
 def crear_adaptadores(cfg: Configuracion) -> Adaptadores:
+    disco = DiscoLocal(cfg.almacenamiento_ruta)
+    if cfg.almacenamiento_proveedor == "bd":
+        almacenamiento = AlmacenamientoBD(fabrica=fabrica_sesiones(), disco_fallback=disco)
+    else:
+        almacenamiento = disco
+
     return Adaptadores(
         configuracion=cfg,
         ia=crear_diagnostico_ia(),
         canales=crear_canales(cfg),
-        almacenamiento=DiscoLocal(cfg.almacenamiento_ruta),
+        almacenamiento=almacenamiento,
         pdf=GeneradorWeasyPrint(),
     )
 
@@ -48,6 +54,14 @@ def crear_app(adaptadores: Adaptadores | None = None, con_trabajador: bool = Tru
         app.state.adaptadores = adaptadores or crear_adaptadores(cfg)
         if not await comprobar_bd():
             _log.error("No hay conexión con PostgreSQL (revisa DATABASE_URL)")
+        else:
+            if isinstance(app.state.adaptadores.almacenamiento, AlmacenamientoBD):
+                try:
+                    subidos = await app.state.adaptadores.almacenamiento.sincronizar_desde_disco(cfg.almacenamiento_ruta)
+                    if subidos > 0:
+                        _log.info(f"Sincronizados {subidos} archivos locales en Neon")
+                except Exception as error:
+                    _log.warning(f"No se pudo sincronizar archivos locales con Neon: {error}")
         trabajador = Trabajador(app.state.adaptadores)
         if con_trabajador:
             trabajador.iniciar()

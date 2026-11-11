@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.ai.falso import FalsoDiagnostico
 from app.adapters.messaging.puerto import Mensaje
+from app.adapters.storage.almacenamiento import AlmacenamientoBD
 from app.core.config import obtener_configuracion
 from app.core.seguridad import contrasena_cumple_politica, hashear_contrasena
 from app.db.sesion import cerrar_motor, fabrica_sesiones
@@ -429,6 +430,19 @@ async def cargar_demo() -> None:
         print(f"    {codigo}  {datos[8]:<14} {CLIENTES[datos[0]][1][-4:]}")
 
 
+async def subir_archivos_locales() -> None:
+    cfg = obtener_configuracion()
+    adaptadores = crear_adaptadores(cfg)
+    if not isinstance(adaptadores.almacenamiento, AlmacenamientoBD):
+        print("El almacenamiento configurado no es 'bd' (Neon). Configura ALMACENAMIENTO_PROVEEDOR=bd.")
+        await cerrar_motor()
+        return
+    print(f"Buscando archivos locales en {cfg.almacenamiento_ruta}...")
+    subidos = await adaptadores.almacenamiento.sincronizar_desde_disco(cfg.almacenamiento_ruta)
+    await cerrar_motor()
+    print(f"Listo. Se subieron {subidos} archivos a la base de datos de Neon en la nube.")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     sub = parser.add_subparsers(dest="comando", required=True)
@@ -439,9 +453,12 @@ def main() -> None:
     admin.add_argument("--apellido", default="DiagnostIA")
     admin.add_argument("--contrasena", help="Si se omite, se pide por consola")
     sub.add_parser("cargar-demo", help="Carga datos de demostración (solo desarrollo)")
+    sub.add_parser("subir-archivos-locales", help="Sube los archivos de storage/ a Neon en la nube")
     args = parser.parse_args()
     if args.comando == "crear-admin":
         asyncio.run(crear_admin(args.usuario, args.correo, args.nombres, args.apellido, args.contrasena))
+    elif args.comando == "subir-archivos-locales":
+        asyncio.run(subir_archivos_locales())
     else:
         asyncio.run(cargar_demo())
 

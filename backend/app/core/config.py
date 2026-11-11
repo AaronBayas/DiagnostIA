@@ -35,6 +35,7 @@ class Configuracion(BaseSettings):
     whatsapp_phone_number_id: str = ""
 
     almacenamiento_ruta: str = "./storage"
+    almacenamiento_proveedor: Literal["bd", "disco"] = "bd"
 
     ia_proveedor: Literal["openai", "falso"] = "openai"
 
