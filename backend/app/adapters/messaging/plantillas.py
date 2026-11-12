@@ -3,6 +3,7 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from pathlib import Path
+import re
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
@@ -14,6 +15,29 @@ _entorno = Environment(
     loader=FileSystemLoader(Path(__file__).resolve().parents[2] / "templates"),
     autoescape=select_autoescape(["html"]),
 )
+
+_ITEM_TERMINOS = re.compile(r"^([a-zA-Z0-9]{1,2})[).]\s+(.*)$")
+
+
+def items_terminos(texto: str) -> list[tuple[str, str]]:
+    """'a) Texto' por linea -> [('a', 'Texto')]; una linea sin letra continua el item anterior.
+
+    Las lineas antes del primer item (el titulo del documento) se omiten: la seccion ya lo muestra.
+    """
+    items: list[tuple[str, str]] = []
+    sueltas: list[str] = []
+    for linea in (lin.strip() for lin in texto.splitlines()):
+        if not linea:
+            continue
+        coincide = _ITEM_TERMINOS.match(linea)
+        if coincide:
+            items.append((coincide[1], coincide[2]))
+        elif items:
+            items[-1] = (items[-1][0], f"{items[-1][1]} {linea}")
+        else:
+            sueltas.append(linea)
+    return items or [(chr(97 + i), t) for i, t in enumerate(sueltas)]
+
 
 Seccion = tuple[str, list[tuple[str, str]]]
 

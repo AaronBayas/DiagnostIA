@@ -3,61 +3,147 @@
 <head>
 <meta charset="utf-8">
 <title>Orden de trabajo {{ o.numero }}</title>
+{#- WeasyPrint. Las imagenes (logo y olas del pie) se resuelven contra la carpeta de plantillas.
+    El pie es un elemento "running": se declara al final del documento, asi solo aparece en la ultima pagina. -#}
 <style>
-  @page { size: A4; margin: 18mm 16mm; @bottom-center { content: "Página " counter(page) " de " counter(pages); font-size: 9pt; color: #64748B; } }
-  body { font-family: "IBM Plex Sans", Arial, Helvetica, sans-serif; color: #334155; font-size: 10pt; line-height: 1.5; }
-  h1 { font-size: 16pt; color: #152033; margin: 0; font-weight: 600; }
-  h2 { font-size: 9pt; text-transform: uppercase; letter-spacing: 0.08em; color: #152033; margin: 18px 0 6px; }
-  .cabecera { display: flex; justify-content: space-between; border-bottom: 1px solid #DCE3E8; padding-bottom: 10px; }
-  .mono { font-family: "IBM Plex Mono", Consolas, monospace; font-weight: 600; letter-spacing: 0.06em; }
-  .suave { color: #64748B; }
-  table { width: 100%; border-collapse: collapse; }
-  th { text-align: left; font-size: 8.5pt; color: #64748B; border-bottom: 1px solid #DCE3E8; padding: 6px 4px; }
-  td { border-bottom: 1px solid #EDF0F2; padding: 6px 4px; vertical-align: top; }
-  .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .total { font-size: 14pt; font-weight: 600; color: #152033; text-align: right; margin-top: 10px; }
-  .aviso { border: 1px solid #DCE3E8; border-radius: 6px; padding: 8px 10px; margin-top: 12px; font-size: 9pt; }
-  .terminos { white-space: pre-line; font-size: 8.5pt; }
-  .datos td { border: none; padding: 2px 4px; }
+  @page {
+    size: A4;
+    margin: 11mm 0 33mm 0;
+    @bottom-center { content: element(pie); vertical-align: bottom; padding: 0; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 0 13mm; font-family: "DejaVu Sans", Arial, Helvetica, sans-serif; color: #10244A; font-size: 9.5pt; line-height: 1.4; }
+  table { border-collapse: collapse; }
+
+  /* Cabecera */
+  .cabecera { width: 100%; }
+  .cabecera td { vertical-align: middle; }
+  .logo { height: 17mm; }
+  .divisor { width: 1px; background: #0B2354; }
+  .titulo { font-size: 24pt; font-weight: 700; color: #0B2354; letter-spacing: -0.02em; line-height: 1.1; }
+  .titulo-linea { height: 2.5px; margin: 5px 0 6px; background: linear-gradient(90deg, #16C1EE 0%, #16C1EE 55%, #0B2354 55%, #0B2354 100%); }
+  .numero { font-size: 15pt; font-weight: 700; color: #0B2354; text-align: right; }
+  .banda { height: 4px; margin: 4mm 0 5mm; background: linear-gradient(90deg, #0B2354 0%, #0B2354 55%, #16C1EE 100%); }
+
+  /* Secciones: pildora azul marino sobre una caja con borde */
+  .seccion { margin-bottom: 4mm; page-break-inside: avoid; }
+  .pildora { display: inline-block; background: #0B2354; color: #FFFFFF; font-weight: 700; font-size: 12pt; padding: 5px 16px 5px 12px; border-radius: 9px 14px 0 0; }
+  .caja { border: 1.2px solid #8CB8E6; border-radius: 0 6px 6px 6px; overflow: hidden; }
+  .filas { width: 100%; }
+  .filas td { padding: 4px 9px; border-bottom: 1px solid #D3E3F5; vertical-align: top; }
+  .filas tr:last-child td { border-bottom: none; }
+  .etiqueta { background: #E6EFFA; color: #0B2354; font-weight: 700; white-space: nowrap; }
+
+  .dos-cajas { width: 100%; }
+  .dos-cajas > tbody > tr > td { vertical-align: top; padding: 0; }
+
+  /* Detalle */
+  .detalle { width: 100%; border: 1.2px solid #8CB8E6; }
+  .detalle th { background: #0B2354; color: #FFFFFF; font-weight: 700; padding: 6px 6px; white-space: nowrap; text-align: center; border-right: 1px solid #FFFFFF; }
+  .detalle th:last-child { border-right: none; }
+  .detalle td { padding: 5px 8px; border: 1px solid #B9D2EE; }
+  .centro { text-align: center; white-space: nowrap; }
+  .total-fila td { padding: 0; border: none; }
+  .total { background: #0B2354; color: #FFFFFF; font-weight: 700; padding: 8px 12px !important; border-radius: 0 0 4px 4px; white-space: nowrap; }
+  .total .monto { font-size: 15pt; float: right; }
+  .total .rotulo { font-size: 11pt; line-height: 20pt; }
+  .aviso { text-align: center; font-style: oblique; font-synthesis: style; font-size: 8.5pt; color: #24375E; margin: 3mm 0 0; }
+  .linea-cian { height: 1.5px; background: #16C1EE; margin: 3mm 0 4mm; }
+
+  /* Terminos */
+  .terminos { margin: 3mm 0 0; padding: 0; list-style: none; }
+  .terminos li { position: relative; padding-left: 8mm; margin-bottom: 1.2mm; font-size: 8.6pt; line-height: 1.32; }
+  .terminos .n { position: absolute; left: 1mm; top: 0; color: #0B2354; }
+
+  /* Pie: ultima pagina */
+  .pie { position: running(pie); width: 210mm; }
+  .pie-texto { text-align: center; font-size: 13pt; font-weight: 700; color: #0B2354; margin-bottom: 2mm; }
+  .pie img { display: block; width: 210mm; height: auto; }
 </style>
 </head>
 <body>
-  <div class="cabecera">
-    <div>
-      <h1>{{ negocio.nombre }}</h1>
-      <div class="suave">{{ negocio.direccion }} · Teléfono {{ negocio.telefono }}</div>
-    </div>
-    <div style="text-align:right">
-      <div class="suave">Orden de trabajo</div>
-      <div class="mono" style="font-size:13pt">{{ o.numero }}</div>
-      <div class="suave">Versión {{ o.version }} · {{ o.estado }}</div>
-    </div>
+  <table class="cabecera">
+    <tr>
+      <td style="width:46%"><img class="logo" src="orden_trabajo/logo-diagnostia.png" alt="{{ negocio.nombre }}"></td>
+      <td style="width:4%"><div class="divisor" style="height:17mm;margin:0 auto"></div></td>
+      <td style="width:50%;text-align:right">
+        <div class="titulo">Orden de trabajo</div>
+        <div class="titulo-linea"></div>
+        <div class="numero">{{ o.numero }}</div>
+      </td>
+    </tr>
+  </table>
+  <div class="banda"></div>
+
+  <div class="seccion">
+    <table class="dos-cajas">
+      <tr>
+        <td style="width:57%;padding-right:0">
+          <div class="pildora">Datos del cliente y equipo</div>
+          <div class="caja" style="border-radius:0 0 0 6px">
+            <table class="filas">
+              <tr><td class="etiqueta" style="width:30%">Cliente:</td><td>{{ o.cliente }}{% if o.identificacion %} · {{ o.identificacion }}{% endif %}</td></tr>
+              <tr><td class="etiqueta">Equipo:</td><td>{{ o.equipo }}</td></tr>
+              <tr><td class="etiqueta">Serial:</td><td>{{ o.serial or "No registrado" }}</td></tr>
+            </table>
+          </div>
+        </td>
+        <td style="width:43%">
+          <div class="pildora" style="visibility:hidden">&nbsp;</div>
+          <div class="caja" style="border-radius:0 6px 6px 0;border-left:none">
+            <table class="filas">
+              <tr><td class="etiqueta" style="width:42%">Código:</td><td>{{ o.codigo }}</td></tr>
+              <tr><td class="etiqueta">Enviada:</td><td>{{ o.fecha_envio or "—" }}</td></tr>
+              <tr><td class="etiqueta">Respuesta:</td><td>{{ o.fecha_respuesta or "Pendiente" }}</td></tr>
+            </table>
+          </div>
+        </td>
+      </tr>
+    </table>
   </div>
 
-  <h2>Datos</h2>
-  <table class="datos">
-    <tr><td class="suave">Cliente</td><td>{{ o.cliente }}{% if o.identificacion %} · {{ o.identificacion }}{% endif %}</td>
-        <td class="suave">Código</td><td class="mono">{{ o.codigo }}</td></tr>
-    <tr><td class="suave">Equipo</td><td>{{ o.equipo }}</td>
-        <td class="suave">Enviada</td><td>{{ o.fecha_envio }}</td></tr>
-    <tr><td class="suave">Serial</td><td class="mono">{{ o.serial or "No registrado" }}</td>
-        <td class="suave">Respuesta</td><td>{{ o.fecha_respuesta or "Pendiente" }}</td></tr>
-  </table>
+  {% if o.danio_reportado or o.danio_encontrado %}
+  <div class="seccion">
+    <div class="pildora">Daño del equipo</div>
+    <div class="caja">
+      <table class="filas">
+        <tr><td class="etiqueta" style="width:33%">Reportado al ingreso:</td><td>{{ o.danio_reportado or "No indicado" }}</td></tr>
+        {% if o.danio_encontrado %}
+        <tr><td class="etiqueta">Encontrado en la revisión:</td><td><strong>{{ o.danio_encontrado }}</strong></td></tr>
+        {% else %}
+        <tr><td class="etiqueta">Resultado de la revisión:</td><td>Se confirmó el daño reportado.</td></tr>
+        {% endif %}
+      </table>
+    </div>
+  </div>
+  {% endif %}
 
-  <h2>Detalle</h2>
-  <table>
-    <thead><tr><th>Tipo</th><th>Descripción</th><th class="num">Cantidad</th><th class="num">Precio unitario</th><th class="num">Importe</th></tr></thead>
-    <tbody>
-    {% for l in o.lineas %}
-      <tr><td>{{ l.tipo }}</td><td>{{ l.descripcion }}</td><td class="num">{{ l.cantidad }}</td><td class="num">{{ l.precio }}</td><td class="num">{{ l.total }}</td></tr>
+  <div class="seccion">
+    <div class="pildora">Detalle</div>
+    <table class="detalle">
+      <thead><tr><th style="width:18%">Tipo</th><th>Descripción</th><th style="width:10%">Cant.</th><th style="width:20%">Precio unitario</th><th style="width:15%">P. total</th></tr></thead>
+      <tbody>
+      {% for l in o.lineas %}
+        <tr><td>{{ l.tipo }}</td><td>{{ l.descripcion }}</td><td class="centro">{{ l.cantidad }}</td><td class="centro">{{ l.precio }}</td><td class="centro">{{ l.total }}</td></tr>
+      {% endfor %}
+        <tr class="total-fila"><td colspan="2" style="border:1px solid #B9D2EE;border-right:none"></td>
+          <td colspan="3" class="total"><span class="rotulo">Total de la orden:</span><span class="monto">{{ o.total }}</span></td></tr>
+      </tbody>
+    </table>
+    <p class="aviso">Documento sin validez tributaria. Los valores no incluyen IVA.<br>Si el cliente rechaza esta orden, se cobra {{ o.costo_revision }} por la revisión y el diagnóstico.</p>
+  </div>
+  <div class="linea-cian"></div>
+
+  <div class="pildora" style="border-radius:9px 14px 14px 0">Términos y condiciones</div>
+  <ol class="terminos">
+    {% for _letra, texto in terminos.lista %}
+    <li><span class="n">{{ loop.index }}.</span>{{ texto }}</li>
     {% endfor %}
-    </tbody>
-  </table>
-  <div class="total">Total de la orden: {{ o.total }}</div>
+  </ol>
 
-  <div class="aviso">Documento sin validez tributaria. Los valores no incluyen IVA. Si el cliente rechaza esta orden, se cobra {{ o.costo_revision }} por la revisión y el diagnóstico.</div>
-
-  <h2>Términos y condiciones (versión {{ terminos.version }})</h2>
-  <div class="terminos">{{ terminos.contenido }}</div>
+  <div class="pie">
+    <div class="pie-texto">Gracias por confiar en {{ negocio.nombre }}</div>
+    <img src="orden_trabajo/olas.png" alt="">
+  </div>
 </body>
 </html>
