@@ -13,12 +13,6 @@ MAX_PROCEDIMIENTO = 12000
 
 Fase = Literal["COMPROBACION", "REPARACION", "PRUEBA_FINAL"]
 ORDEN_FASES: tuple[Fase, ...] = ("COMPROBACION", "REPARACION", "PRUEBA_FINAL")
-NOMBRES_FASE: dict[Fase, str] = {
-    "COMPROBACION": "Comprobación",
-    "REPARACION": "Reparación",
-    "PRUEBA_FINAL": "Prueba final",
-}
-NOMBRES_DIFICULTAD = {"BAJA": "Baja", "MEDIA": "Media", "ALTA": "Alta"}
 
 
 class _Modelo(BaseModel):
@@ -66,30 +60,13 @@ def _lista(valores: list[str]) -> list[str]:
 
 
 def procedimiento_en_texto(r: RespuestaIA) -> str:
-    """Texto numerado que se copia al diagnostico final al aprobar o ajustar la sugerencia."""
-    lineas = [f"Dificultad: {NOMBRES_DIFICULTAD[r.dificultad]}"]
-    if r.herramientas:
-        lineas.append("Herramientas y materiales: " + ", ".join(r.herramientas))
-    if r.repuestos_posibles:
-        lineas.append("Repuestos posibles: " + ", ".join(r.repuestos_posibles))
-    if r.advertencias:
-        lineas += ["", "Advertencias de seguridad:"] + [f"- {a}" for a in r.advertencias]
-    numero = 0
-    for fase in ORDEN_FASES:
-        pasos = [p for p in r.pasos if p.fase == fase]
-        if not pasos:
-            continue
-        lineas += ["", NOMBRES_FASE[fase].upper()]
-        for p in pasos:
-            numero += 1
-            lineas.append(f"{numero}. {p.titulo}")
-            lineas.append(f"   {p.detalle}")
-            if p.herramientas:
-                lineas.append("   Herramientas: " + ", ".join(p.herramientas))
-            if p.precaucion:
-                lineas.append(f"   Precaución: {p.precaucion}")
-            if p.verificacion:
-                lineas.append(f"   Verificación: {p.verificacion}")
+    """Resumen numerado que se copia al diagnostico final al aprobar o ajustar la sugerencia.
+
+    Solo el procedimiento (titulo y detalle de cada paso, en orden de fases). Dificultad, herramientas,
+    repuestos, advertencias, precauciones y verificaciones se consultan en el analisis de la IA.
+    """
+    pasos = sorted(r.pasos, key=lambda p: ORDEN_FASES.index(p.fase))
+    lineas = [f"{n}. {p.titulo.rstrip('.')}: {p.detalle}" for n, p in enumerate(pasos, start=1)]
     return "\n".join(lineas)[:MAX_PROCEDIMIENTO].strip()
 
 

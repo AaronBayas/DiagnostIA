@@ -143,11 +143,13 @@ class TestRespuesta:
 
     def test_procedimiento_en_texto_para_el_diagnostico_final(self) -> None:
         _, procedimiento, _, _ = interpretar_respuesta(_respuesta())
-        assert procedimiento.startswith("Dificultad: Media\nHerramientas y materiales: Multímetro")
-        assert "COMPROBACIÓN\n1. Desconectar la batería" in procedimiento
-        assert "REPARACIÓN\n2. Limpiar" in procedimiento and "PRUEBA FINAL\n3. Probar" in procedimiento
-        assert "   Precaución: No hagas palanca cerca de la batería." in procedimiento
-        assert "Verificación:" not in procedimiento  # los campos vacios no se escriben
+        lineas = procedimiento.splitlines()
+        # Solo el resumen de los pasos, numerado y en orden de fases
+        assert len(lineas) == 3
+        assert lineas[0].startswith("1. Desconectar la batería: ")
+        assert lineas[1].startswith("2. Limpiar") and lineas[2].startswith("3. Probar")
+        sobrantes = ("Dificultad", "Herramientas", "Repuestos", "Advertencias", "Precaución", "Verificación")
+        assert not [s for s in sobrantes if s in procedimiento]
 
     def test_sin_pasos_es_formato_inesperado(self) -> None:
         with pytest.raises(ErrorAnalisisIA, match="formato esperado"):
