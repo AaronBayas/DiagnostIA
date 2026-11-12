@@ -293,8 +293,8 @@ async def test_4_analisis_ia_aprobar_y_diagnostico_final() -> None:
     detalle = analisis["detalle"]
     assert [o["foto"] for o in detalle["observaciones_imagenes"]] == ["Vista general", "Zona afectada"]
     assert detalle["pasos"][0]["fase"] == "COMPROBACION"
-    assert analisis["procedimiento"].startswith("Dificultad: Media")
-    assert "PRUEBA FINAL" in analisis["procedimiento"]
+    assert analisis["procedimiento"].startswith("1. ")
+    assert "Dificultad" not in analisis["procedimiento"]
     recepcion = await tecnico.post(
         f"/tecnico/tickets/{codigo}/diagnosticos-ia", json={"tipo": "RECEPCION", "imagenes": [1]}
     )
