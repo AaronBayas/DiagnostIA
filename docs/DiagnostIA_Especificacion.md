@@ -10,6 +10,8 @@
 | 1.1 | 2026-11-02 | Se incorporan los cambios ya aplicados en `main`, cada uno con su registro en `docs/decisiones.md`: correo de bienvenida al técnico; marca DiagnostIA en lugar de Servitec y logo oficial en PNG (migración `0002`); rediseño del login y de la consulta del portal; recuperación de contraseña por correo y alertas de seguridad de la cuenta (migración `0003`); base de datos PostgreSQL 17 en Neon con la base local como perfil opcional. Se agregan RF-36 a RF-38, RNF-21 a RNF-23, RN-27 a RN-29, HU-31 y HU-32, CU-14 y CU-15, la sección 8.8 (cambios al modelo de datos) y las rutas de la API que faltaban. Los bloques SQL de las secciones 8.2 a 8.6 no cambian: son el contenido literal de `database/*.sql`, y los cambios posteriores van en migraciones de Alembic. |
 | 1.2 | 2026-11-05 | Se incorpora el catálogo de daños por tipo de equipo (migración `0004`), ya aplicado en Neon y fusionado en `main`: tabla `MAE_CATALOGO_DANIOS`, RF-39 y RF-40, RN-30 y RN-31, HU-33 y HU-34, regla DG030, DG021 ampliada y 2 rutas de la API. Modelo actual: 23 tablas y 233 columnas. |
 | 1.3 | 2026-11-07 | Diagnóstico con IA mejorado (sección 12): modelo `gpt-6.1-terra` (GPT-4o se retira el 14 de enero de 2027), razonamiento bajo, tiempo máximo de 30 s, análisis conjunto del formulario completo (incluido el daño reportado) con las fotos en alto detalle, respuesta ampliada (diagnóstico general, evidencia por foto, causas, pasos por fase) y sin referencias con enlace. Las 3 fotos del ingreso son obligatorias; la tercera pasa a "Otra zona afectada" y cada una se sube desde un archivo o se toma con la cámara. Sin cambios en el modelo de datos. |
+| 1.4 | 2026-11-08 | Revisión completa contra el código de `main` (commit `2fcb1a0`): el modelo de IA y la regla de las 3 fotos se reflejan también en el contexto, el stack, los actores, la arquitectura, el resumen de tablas y la API; la API responde 404 cuando la base registra una foto cuyo archivo no está en el almacenamiento de ese equipo; estructura del repositorio, pruebas (sección 16), fase 14 (sección 17) y lista de verificación actualizadas; las E2E se ejecutan contra un stack aislado. |
+| 1.5 | 2026-11-11 | Se incorporan dos cambios ya aplicados en `main` (commits `a154c0d` y `457022c`) y en Neon: almacenamiento de fotos y archivos en la base (migración `0005`, tabla `TRA_ARCHIVOS_ALMACENAMIENTO`, adaptador `AlmacenamientoBD`, variable `ALMACENAMIENTO_PROVEEDOR` y comando `subir-archivos-locales`) y rediseño de los correos al cliente (plantilla `correo_cliente.html` con imágenes embebidas por CID, encabezados contra spam y sin dirección, teléfono ni horario del taller). Modelo actual: 24 tablas y 241 columnas. Ese mismo día se corrigieron los pendientes de la revisión: fallos del almacenamiento registrados en el log, lecturas de disco sin bloquear la API, Ruff y mypy limpios, 6 pruebas de `AlmacenamientoBD` y "orden de trabajo" en lugar de "presupuesto" en el subtítulo del correo. |
 
 ---
 
@@ -40,7 +42,7 @@
 
 **Solución.** Un aplicativo web con tres roles:
 - **Administrador:** crea y gestiona las credenciales de los técnicos y supervisa los indicadores.
-- **Técnico:** registra ingresos, pide diagnósticos asistidos por IA (GPT-4o, texto e imagen), valida el diagnóstico, emite órdenes de trabajo y avanza los estados.
+- **Técnico:** registra ingresos, pide diagnósticos asistidos por IA (GPT `gpt-6.1-terra`, a partir del formulario y las fotos), valida el diagnóstico, emite órdenes de trabajo y avanza los estados.
 - **Cliente:** sin cuenta, autoriza el ingreso por correo, consulta el avance con un código y los 4 últimos dígitos de su teléfono, y acepta o rechaza la orden de trabajo.
 
 **Funcionalidades aprobadas (no se pueden quitar):**
@@ -89,7 +91,7 @@
 | Backend | Python 3.12, FastAPI, Pydantic v2 | API REST bajo `/api/v1`. |
 | ORM y migraciones | SQLAlchemy 2.0 (async, psycopg 3), Alembic | La migración `0001` ejecuta el SQL de la sección 8; `0002` a `0004` lo extienden (sección 8.8). |
 | Base de datos | PostgreSQL 17 administrado en **Neon** (AWS US East 1); PostgreSQL 16 local opcional | Nombres en mayúsculas **sin comillas**. Zona de la base `America/Guayaquil`. |
-| IA | API de OpenAI, modelo GPT-4o con Structured Outputs | Modelo configurable (`OPENAI_MODEL`); proveedor `openai` o `falso` (`IA_PROVEEDOR`). |
+| IA | API de OpenAI (Responses API), modelo `gpt-6.1-terra` con Structured Outputs y entrada de imágenes | Modelo, razonamiento y tiempo de espera configurables (`OPENAI_MODEL`, `OPENAI_RAZONAMIENTO`, `OPENAI_TIMEOUT_S`); proveedor `openai` o `falso` (`IA_PROVEEDOR`). |
 | Correo | SMTP (`aiosmtplib`), STARTTLS en el puerto 587 y TLS en el 465 | Mailpit en desarrollo; Gmail (Google Workspace) con contraseña de aplicación en el entorno real. |
 | WhatsApp | WhatsApp Business Cloud API (Meta) | Proveedor de consola en desarrollo. |
 | PDF | WeasyPrint (plantilla HTML) | Orden de trabajo descargable. |
@@ -195,7 +197,7 @@ No se usan WebSockets.
 | Técnico | Atiende equipos de sus especialidades. |
 | Cliente | Persona que entrega el equipo. No tiene cuenta. |
 | Sistema | Servicios automáticos: notificaciones, vencimientos, fechas estimadas. |
-| OpenAI (GPT-4o) | Servicio externo de diagnóstico. |
+| OpenAI (`gpt-6.1-terra`) | Servicio externo de diagnóstico. |
 | WhatsApp Business / SMTP | Servicios externos de mensajería. |
 
 ### 6.2 Historias de usuario
@@ -460,15 +462,15 @@ API REST FastAPI  ── /api/v1/auth, /admin, /tecnico, /publico, /confirmacion
    │   adaptadores: OpenAI, WhatsApp, SMTP, almacenamiento, PDF
    ├──► PostgreSQL 17 en Neon, conexión TLS directa (esquema DiagnostIA v5 + migraciones 0002 a 0004)
    │      └ alternativa: PostgreSQL 16 local en Docker (perfil `local`)
-   ├──► OpenAI API (GPT-4o, Structured Outputs)
+   ├──► OpenAI API (gpt-6.1-terra, Structured Outputs)
    ├──► WhatsApp Business Cloud API / SMTP (Mailpit en desarrollo, Gmail en el entorno real)
-   └──► Almacenamiento de archivos (disco local `storage/`, intercambiable por S3)
+   └──► Almacenamiento de archivos (en la base: `TRA_ARCHIVOS_ALMACENAMIENTO`; copia en el disco `storage/`)
 Trabajador en segundo plano (mismo proceso, tarea asyncio): cola de avisos, reintentos,
 vencimiento de confirmaciones, limpieza de fotos temporales.
 Correos al personal (bienvenida, recuperación y alertas de seguridad): fuera de la cola de avisos.
 ```
 
-Las fotos y los PDF se guardan en el volumen `archivos` del contenedor de la API, no en la base de datos.
+Desde la migración `0005`, las fotos (tickets, perfiles y temporales) se guardan en la base de datos (`TRA_ARCHIVOS_ALMACENAMIENTO`, contenido `BYTEA`), para que todos los equipos que comparten Neon vean los mismos archivos. El volumen `archivos` del contenedor queda como copia local y respaldo (`ALMACENAMIENTO_PROVEEDOR=bd`, por defecto); con `ALMACENAMIENTO_PROVEEDOR=disco` se usa solo el disco, como antes. Los PDF se generan al pedirlos.
 
 ### 7.2 Estructura del repositorio
 
@@ -497,6 +499,7 @@ DiagnostIA/                        # raíz del repositorio (no hay subcarpeta di
 │   ├── alembic/versions/0002_nombre_diagnostia.py # nombre del negocio y correo de contacto
 │   ├── alembic/versions/0003_alertas_seguridad.py # columnas para alertas y recuperación
 │   ├── alembic/versions/0004_catalogo_danios.py   # catálogo de daños y daño en ticket y orden
+│   ├── alembic/versions/0005_almacenamiento_nube.py # fotos y archivos guardados en la base (Neon)
 │   ├── app/
 │   │   ├── main.py                # crea la app, middlewares, routers, ciclo de vida
 │   │   ├── core/                  # config (pydantic-settings), seguridad, logging, errores, reloj
@@ -507,21 +510,22 @@ DiagnostIA/                        # raíz del repositorio (no hay subcarpeta di
 │   │   ├── services/              # casos de uso; reglas de negocio; transacciones (alertas.py: correos de seguridad)
 │   │   ├── domain/                # enums, máquina de estados, valores (Dinero, CodigoSeguimiento)
 │   │   ├── adapters/
-│   │   │   ├── ai/                # puerto DiagnosticoIA + OpenAIDiagnostico + FalsoDiagnostico (pruebas)
+│   │   │   ├── ai/                # puerto DiagnosticoIA, OpenAIDiagnostico, FalsoDiagnostico (pruebas), prompts.py y respuesta.py
 │   │   │   ├── messaging/         # puerto CanalMensajes + WhatsAppCloud + Smtp + Consola
-│   │   │   ├── storage/           # puerto Almacenamiento + DiscoLocal
+│   │   │   ├── storage/           # puerto Almacenamiento + AlmacenamientoBD (Neon) + DiscoLocal (copia y respaldo)
 │   │   │   └── pdf/               # GeneradorPDF (WeasyPrint) + plantillas HTML
 │   │   ├── api/v1/                # routers: auth, admin, tecnico, publico, confirmaciones, archivos
 │   │   ├── api/deps.py            # sesión de BD, usuario actual, requiere_rol
 │   │   ├── workers/               # cola de avisos, vencimientos, limpieza
-│   │   ├── templates/             # correos (HTML + texto) y PDF
-│   │   ├── cli.py                 # crear-admin, cargar-demo
+│   │   ├── templates/             # correos (correo.html para el personal, correo_cliente.html y sus imágenes en correo_cliente/) y PDF
+│   │   ├── cli.py                 # crear-admin, cargar-demo, subir-archivos-locales
 │   │   └── servidor.py            # arranque local en Windows (SelectorEventLoop) sin Docker
-│   └── tests/                     # unit/, integration/, e2e_api/
+│   └── tests/                     # unit/ e integration/ (PostgreSQL real con testcontainers)
 └── frontend/
     ├── package.json
     ├── vite.config.ts
     ├── index.html
+    ├── e2e/                       # Playwright: flujos.spec.ts (flujos 1 a 8) y apoyo.ts
     ├── public/                    # logo-diagnostia.png (claro), -oscuro.png, -negativo.png, favicon.png, apple-touch-icon.png, tema.js
     └── src/
         ├── main.tsx
@@ -530,9 +534,9 @@ DiagnostIA/                        # raíz del repositorio (no hay subcarpeta di
         ├── features/
         │   ├── auth/              # login, cambio de contraseña, recuperar y restablecer contraseña
         │   ├── admin/             # dashboard, tickets, tecnicos, perfil
-        │   ├── tecnico/           # dashboard, tickets, nuevo-ingreso, detalle (pestañas), perfil
+        │   ├── tecnico/           # dashboard, tickets, nuevo-ingreso (CamaraFoto), detalle (pestañas), perfil
         │   ├── publico/           # seguimiento, confirmar-ingreso, terminos
-        │   └── shared/            # detalle de ticket reutilizable, notificaciones
+        │   └── shared/            # detalle de ticket reutilizable (AnalisisIA: resultado del análisis), notificaciones
         ├── api/                   # cliente HTTP tipado, hooks de TanStack Query por recurso
         ├── lib/                   # formato de dinero y fechas, validaciones Zod, utilidades
         └── types/                 # tipos generados desde OpenAPI (openapi-typescript)
@@ -584,7 +588,7 @@ DiagnostIA/                        # raíz del repositorio (no hay subcarpeta di
 - **22 tablas:** 8 maestras (`MAE_`), 12 transaccionales (`TRA_`) y 2 históricas (`HIS_`).
 - **219 columnas, 36 llaves foráneas** (una por relación del diagrama), 14 tipos `ENUM`, 7 vistas y 23 triggers.
 - Probado en PostgreSQL 16: creación completa, flujo de un ticket de punta a punta y 12 reglas que deben fallar.
-- **Estado actual (migración `0004`):** **23 tablas** (9 maestras, 12 transaccionales y 2 históricas), **233 columnas, 38 llaves foráneas**, 14 tipos `ENUM`, 7 vistas, **25 triggers** y 9 funciones (sección 8.8). Alembic agrega su tabla técnica `ALEMBIC_VERSION`, que no forma parte del modelo. Los totales de arriba corresponden a la versión 5 original.
+- **Estado actual (migración `0005`, contado en Neon el 2026-11-11):** **24 tablas** (9 maestras, 13 transaccionales y 2 históricas), **241 columnas, 38 llaves foráneas**, 14 tipos `ENUM`, 7 vistas, **26 triggers** y 9 funciones (sección 8.8). Alembic agrega su tabla técnica `ALEMBIC_VERSION`, que no forma parte del modelo. Los totales de arriba corresponden a la versión 5 original.
 
 **Convenciones.** Mayúsculas sin comillas. Cada columna lleva el alias de 3 letras de su tabla. Las FK se llaman igual que la PK referida, con sufijo de rol si hay dos (`USR_ID_TECNICO`). `<ALIAS>_ESTADO` es el estado de registro. En SQLAlchemy, declara los nombres en minúsculas (`__tablename__ = "mae_usuarios"`): PostgreSQL los guarda así.
 
@@ -600,12 +604,13 @@ DiagnostIA/                        # raíz del repositorio (no hay subcarpeta di
 | `MAE_TERMINOS_CONDICIONES` | `TYC` | Maestra | Versiones de los términos y condiciones |
 | `MAE_CATALOGO_DANIOS` | `CDA` | Maestra | Daños frecuentes por tipo de equipo (migración `0004`) |
 | `TRA_TICKETS_SERVICIO` | `TKT` | Transaccional | Orden de servicio: núcleo del modelo |
-| `TRA_IMAGENES_TICKET` | `IMG` | Transaccional | Fotos del daño (1 a 3 por ticket) |
+| `TRA_IMAGENES_TICKET` | `IMG` | Transaccional | Fotos del daño (3 por ticket desde la v1.3; de 1 a 3 en los anteriores) |
 | `TRA_DIAGNOSTICOS_FINALES` | `DFI` | Transaccional | Diagnóstico definitivo del técnico (1:1 con el ticket) |
 | `TRA_CONFIRMACIONES_INGRESO` | `CIN` | Transaccional | Aceptación del ingreso y de los términos por el cliente, antes de crear el ticket |
-| `TRA_DIAGNOSTICOS_IA` | `DIA` | Transaccional | Una fila por cada solicitud a GPT-4o |
+| `TRA_DIAGNOSTICOS_IA` | `DIA` | Transaccional | Una fila por cada solicitud al modelo de OpenAI; `DIA_RESPUESTA_JSON` guarda la respuesta completa |
 | `TRA_DIAGNOSTICOS_IA_IMAGENES` | `DII` | Transaccional | Puente N:M: fotos usadas por cada análisis |
 | `TRA_REFERENCIAS_DIAGNOSTICO` | `REF` | Transaccional | Enlaces sugeridos por la IA (sin verificar) |
+| `TRA_ARCHIVOS_ALMACENAMIENTO` | `ARC` | Transaccional | Contenido de las fotos y archivos, por clave (migración `0005`) |
 | `TRA_ORDENES_TRABAJO` | `ORT` | Transaccional | Versiones de la orden de trabajo (sin IVA, sin validez tributaria) |
 | `TRA_ORDENES_TRABAJO_DETALLE` | `ODT` | Transaccional | Líneas de cada versión de la orden de trabajo |
 | `TRA_FECHAS_ESTIMADAS` | `FES` | Transaccional | Fecha estimada de cada etapa, visible para el cliente |
@@ -1391,6 +1396,7 @@ El SQL de las secciones 8.2 a 8.6 se conserva sin cambios. Cada ampliación del 
 | `0002_nombre_diagnostia` | Datos | En `MAE_CONFIGURACION_TALLER` (fila 1): `CFG_NOMBRE_NEGOCIO = 'DiagnostIA'` y `CFG_CORREO_CONTACTO = 'contacto@diagnostia.ec'`. Solo actualiza si la fila conserva el valor original `'Servitec'`, para no pisar un cambio hecho por el taller. |
 | `0003_alertas_seguridad` | Esquema | Tres columnas nuevas en `MAE_USUARIOS`, sin llaves ni restricciones nuevas. |
 | `0004_catalogo_danios` | Esquema y datos | Tabla `MAE_CATALOGO_DANIOS` con 47 daños iniciales, dos columnas en `TRA_TICKETS_SERVICIO`, dos en `TRA_ORDENES_TRABAJO`, regla nueva DG030 y DG021 ampliada. |
+| `0005_almacenamiento_nube` | Esquema | Tabla `TRA_ARCHIVOS_ALMACENAMIENTO`, sin llaves foráneas, con dos índices y el trigger de fecha de actualización. |
 
 **Columnas agregadas a `MAE_USUARIOS` (`0003`):**
 
@@ -1454,6 +1460,20 @@ El SQL de las secciones 8.2 a 8.6 se conserva sin cambios. Cada ampliación del 
 **Reglas en la base:** DG030 (trigger `TRG_TKT_DANIO_DEL_TIPO`): el daño del catálogo debe ser del mismo tipo que el equipo del ticket. DG021 (en `FN_ORT_REGLAS`) ahora también impide cambiar el daño de una versión enviada.
 
 **Datos que no se guardan en tablas:** el enlace de recuperación no tiene tabla propia; es un JWT firmado que se invalida solo al cambiar `USR_FECHA_CAMBIO_CONTRASENA`. Los correos al personal (bienvenida, recuperación y alertas) tampoco se registran en `TRA_NOTIFICACIONES_CLIENTE`, que es solo para clientes.
+
+**Tabla `TRA_ARCHIVOS_ALMACENAMIENTO` (alias `ARC`, migración `0005`):**
+
+| Columna | Tipo | Detalle |
+|:--|:--|:--|
+| `ARC_ID` | `BIGINT` | PK, identidad |
+| `ARC_CLAVE` | `VARCHAR(500)` | Única (`UQ_ARC_CLAVE`) e indexada; la misma clave que guardan `TRA_IMAGENES_TICKET`, `MAE_USUARIOS` y las confirmaciones (por ejemplo `tickets/K7M2Q9/<uuid>.jpg`). |
+| `ARC_CONTENIDO` | `BYTEA` | Contenido del archivo, ya comprimido a 1920 px (RN-11). |
+| `ARC_TAMANO_BYTES` | `INTEGER` | |
+| `ARC_TIPO_MIME` | `VARCHAR(100)` | Detectado por la firma del archivo. |
+| `ARC_ESTADO` | `ESTADO_REGISTRO` | Por defecto `ACTIVO`; solo se leen los activos. |
+| `ARC_FECHA_CREACION`, `ARC_FECHA_ACTUALIZACION` | `TIMESTAMPTZ` | Por defecto `now()`; la segunda la mantiene `TRG_TRA_ARCHIVOS_ALMACENAMIENTO_FECHA_ACT`. |
+
+No tiene llaves foráneas: las tablas que usan un archivo guardan su clave en texto, igual que antes de la migración. Al iniciar, la API sube a la tabla los archivos del disco que aún no estén (también `python -m app.cli subir-archivos-locales`), y al leer una clave que no está en la tabla la busca en el disco y la sube. Si falla la copia local o la subida de un archivo, la operación sigue y el fallo queda en el log (`almacenamiento`). Los temporales de más de 48 h se borran de la tabla y del disco.
 
 **Configuración de la base en Neon:** `ALTER DATABASE diagnostia SET timezone = 'America/Guayaquil'`, igual que la base local, porque las vistas del panel cuentan "el mes" con `date_trunc('month', now())`.
 
@@ -1693,7 +1713,8 @@ La raíz `/` redirige según la sesión: administrador → `/admin`; técnico �
    - Estado físico y Accesorios.
    - Técnico responsable: obligatorio. Solo técnicos activos con la especialidad del tipo y su carga ("Mateo Ruiz · 3 activos"). Si no se eligió tipo, aparece desactivado con "Elige primero el tipo de equipo".
 4. **Fotos del daño** ("3 fotos obligatorias, desde ángulos distintos"): tres casillas (Vista general, Zona afectada, Otra zona afectada), cada una con **"Subir archivo"** (galería o explorador) y **"Tomar foto"**. En celulares abre la cámara nativa; en PC abre una ventana con la cámara web en vivo y "Capturar". La cámara solo funciona en `localhost` o con HTTPS.
-   - Cada una con **"Tomar o subir foto"** (abre la cámara en móvil con `capture="environment"` o el selector de archivos).
+   - **"Subir archivo"** usa un selector sin `capture`, para poder elegir de la galería; **"Tomar foto"** usa `capture="environment"` en pantallas táctiles y, en PC, `getUserMedia` (componente `CamaraFoto`). Si el navegador no permite la cámara, avisa y sugiere "Subir archivo".
+   - Hasta tener las 3, el formulario muestra "Agrega las 3 fotos: vista general, zona afectada y otra zona afectada." y la API responde `FOTOS_INCOMPLETAS`.
    - Vista previa con **"Cambiar"** y **"Quitar"**.
    - Insignia "Estado inicial: Recibido".
 
@@ -1895,7 +1916,17 @@ Las variables van entre `{}`. Los de WhatsApp usan plantillas aprobadas en Meta 
 
 El correo de `ORDEN_TRABAJO_ENVIADA` agrega la sección "Daño de tu equipo" y el de confirmación incluye el daño reportado. WhatsApp no cambia, porque usa plantillas aprobadas por Meta.
 
-Los correos usan una plantilla HTML sobria con el logo del negocio, sin imágenes de fondo, con versión de texto plano y pie con dirección y teléfono. El botón del correo es violeta para el cliente y azul marino para el personal.
+**Diseño de los correos al cliente (desde 2026-11-10; ajustado el 2026-11-11 para clientes de correo).** `CONFIRMACION_INGRESO`, `ORDEN_SERVICIO`, `ORDEN_TRABAJO_ENVIADA` y `AVISO_FINALIZACION` usan la plantilla `correo_cliente.html` (clase `PlantillaCliente`): cabecera azul marino con título y subtítulo, código de seguimiento grande, botón, secciones en píldora ("Tus datos", "Tu equipo", "Detalles de tu equipo", "Lo que nos contaste", "Fechas estimadas") y el logo al pie. Reglas de la plantilla, porque Gmail y Outlook no son navegadores: tarjeta fluida de hasta 600 px centrada con `align` (sin depender de `@media`) y tabla fija de 600 px solo para Outlook de Windows (comentario `mso`); colores sólidos con `bgcolor`, sin degradados, sombras ni `rgba`; fondo y tipografía en la tabla exterior, porque Gmail descarta los estilos de `<body>`.
+- **Títulos:** "¡Confirmación de ingreso!", "¡Recibimos tu equipo!", "¡Orden de trabajo creada!" y "¡Tu equipo está listo para retirar!". El subtítulo de la confirmación es "Revisa los datos y acepta el ingreso de tu equipo." (antes decía que el equipo ya estaba registrado, cuando aún falta la aceptación del cliente).
+- **Imágenes:** una sola, el logo del pie (`templates/correo_cliente/pie.png`, 29 KB), embebida por CID (`multipart/related`, `disposition: inline`), porque Gmail y Outlook no muestran imágenes en `data:` ni SVG y el sitio puede no ser público. La primera versión usaba 7 imágenes (cabecera, ola, íconos y viñetas): en la carpeta de spam, donde Gmail bloquea las imágenes, aparecían como adjuntos y el diseño se veía roto. Ahora, con las imágenes bloqueadas, el correo se lee completo y el pie muestra "DiagnostIA" como texto. Los PNG que ya no se usan siguen en la carpeta.
+- **Contra spam:** cada correo lleva `Date` y un `Message-ID` con el dominio real del remitente. Aun así pueden llegar a spam mientras el sistema no esté publicado: los enlaces apuntan a `http://localhost` y se envían desde una cuenta personal de Gmail. Para producción: dominio propio con HTTPS, remitente de ese dominio con SPF, DKIM y DMARC, o un servicio de envío transaccional.
+- **Sin datos del local:** los correos ya no llevan dirección, teléfono ni horario de atención; el pie solo muestra el nombre del negocio. WhatsApp no cambia: `AVISO_FINALIZACION` por WhatsApp sigue indicando dirección y horario, y por correo dice "Tu {tipo} está listo para retirar. Código: {codigo}."
+- **Contenido nuevo:** el correo de `ORDEN_TRABAJO_ENVIADA` incluye los términos vigentes como lista con letras (a, b, c…); el de `AVISO_FINALIZACION`, la sección "Detalles de tu equipo" (código, equipo, estado, color y serial enmascarado), una nota para presentar el código al retirar y "¡Gracias por confiar en {negocio}!". El resumen "Tus datos" del correo de confirmación muestra nombre y correo (sin teléfono); la pantalla `/confirmar-ingreso` sigue mostrando el teléfono.
+- **Subtítulo de la orden de trabajo:** "Revisa la orden de trabajo de la reparación de tu equipo." (corregido el 2026-11-11: decía "presupuesto", que la sección 18 prohíbe; una prueba unitaria lo vigila en las plantillas de correo).
+- **Pendiente (decisión del negocio):** los términos vigentes (versión 1.0, sección 8.6) dicen "si el cliente rechaza el presupuesto de reparación", y ese texto se muestra en la confirmación, en el portal, en el PDF y, desde el rediseño, en el correo de orden de trabajo. Cambiarlo exige publicar una nueva versión de los términos.
+- **Texto plano:** cada correo conserva su versión en texto plano con los enlaces escritos.
+
+Los correos al personal usan `correo.html`, sobria y sin imágenes de fondo. El botón es violeta para el cliente y azul marino para el personal.
 
 **Mensajes al personal (solo por correo, fuera de la cola de avisos):**
 
@@ -2104,7 +2135,7 @@ Todas las respuestas son JSON. Las fechas van en ISO 8601 con zona. El dinero vi
 | POST | `/auth/recuperacion/validar` | Público con enlace | `{token}` → `{nombres, usuario}`, o error `ENLACE_INVALIDO` (409). |
 | POST | `/auth/restablecer` | Público con enlace | `{token, nueva, confirmacion}` → cambia la contraseña y revoca las sesiones. |
 | GET | `/contadores` | Personal | Contador de tickets activos de la barra lateral. |
-| GET | `/archivos/usuarios/{id}/foto` | Personal | Foto del personal (autorizada). |
+| GET | `/archivos/usuarios/{id}/foto` | Personal | Foto del personal (autorizada). 404 si no hay foto o si su archivo no está ni en la base ni en el disco. |
 | GET/PATCH | `/perfil` | Personal | Ver y editar el perfil. |
 | POST | `/perfil/foto` | Personal | Subir foto (multipart). |
 | GET | `/catalogos/tipos-dispositivo` | Personal | Tipos activos. |
@@ -2138,9 +2169,9 @@ Todas las respuestas son JSON. Las fechas van en ISO 8601 con zona. El dinero vi
 | POST | `/tecnico/confirmaciones/{id}/ticket` | Téc | Guardar ingreso (crea el ticket). |
 | POST | `/tecnico/tickets/{codigo}/estado` | Téc | Avanzar estado `{nota}`. |
 | PUT | `/tecnico/tickets/{codigo}/fechas-estimadas` | Téc | Editar fechas estimadas. |
-| GET | `/tecnico/tickets/{codigo}/fotos/{posicion}` | Personal | Archivo de la foto (autorizado). |
+| GET | `/tecnico/tickets/{codigo}/fotos/{posicion}` | Personal | Archivo de la foto (autorizado), leído de `TRA_ARCHIVOS_ALMACENAMIENTO` o, si aún no está ahí, del disco. 404 si no está en ninguno. |
 | POST | `/tecnico/tickets/{codigo}/diagnosticos-ia` | Téc | Solicitar análisis `{tipo, imagenes[]}` → 202. |
-| GET | `/tecnico/tickets/{codigo}/diagnosticos-ia` | Téc | Lista e historial. |
+| GET | `/tecnico/tickets/{codigo}/diagnosticos-ia` | Téc | Lista e historial. Cada análisis trae `detalle` (sección 12) desde la v1.3; los anteriores lo traen en `null` y conservan `referencias`. |
 | POST | `/tecnico/diagnosticos-ia/{id}/validacion` | Téc | `{decision: APROBADO, AJUSTADO o RECHAZADO}`. |
 | GET/PUT | `/tecnico/tickets/{codigo}/diagnostico-final` | Téc | Ver y guardar. |
 | GET | `/tecnico/tickets/{codigo}/ordenes` | Téc | Versiones con líneas y totales. |
@@ -2219,6 +2250,8 @@ WHATSAPP_PROVEEDOR=consola
 WHATSAPP_TOKEN=
 WHATSAPP_PHONE_NUMBER_ID=
 
+# bd (Neon en la nube, compartido entre todos los dispositivos) | disco (solo en la maquina local)
+ALMACENAMIENTO_PROVEEDOR=bd
 ALMACENAMIENTO_RUTA=/app/storage
 ```
 
@@ -2229,7 +2262,7 @@ ALMACENAMIENTO_RUTA=/app/storage
 ### 15.2 Docker Compose
 
 Servicios:
-- `api`: imagen de Python 3.12 con WeasyPrint. Al iniciar ejecuta `alembic upgrade head` contra la base de `DATABASE_URL` y luego `uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers`. Volumen `archivos` (fotos y PDF). `DATABASE_URL` sale de `.env` (Neon); si no está definida, apunta a la base local `@db:5432`. La dependencia de `db` es opcional (`required: false`).
+- `api`: imagen de Python 3.12 con WeasyPrint. Al iniciar ejecuta `alembic upgrade head` contra la base de `DATABASE_URL` y luego `uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers`. Volumen `archivos`: copia local de las fotos; el original está en la base desde la migración `0005`. `DATABASE_URL` sale de `.env` (Neon); si no está definida, apunta a la base local `@db:5432`. La dependencia de `db` es opcional (`required: false`).
 - `web`: Node 22. En desarrollo ejecuta `npm run dev -- --host` (puerto 5173, proxy `/api` → `api:8000`); en producción, `nginx` sirve `dist/` y redirige `/api`. En Windows, si un cambio del frontend no aparece, reinicia el contenedor (`docker compose restart web`), porque el volumen montado no avisa los cambios.
 - `mailpit`: bandeja web en `http://localhost:8025`.
 - `db` (perfil **`local`**, no arranca por defecto): `postgres:16-alpine` con `TZ=America/Guayaquil`, volumen persistente `datos_bd` y *healthcheck* `pg_isready`. Sirve para desarrollar sin Internet y como respaldo.
@@ -2250,6 +2283,7 @@ cp .env.example .env                       # completar claves (DATABASE_URL de N
 docker compose up -d --build               # levanta mailpit, api y web; la base es la de DATABASE_URL
 docker compose exec api python -m app.cli crear-admin --usuario admin --correo admin@diagnostia.ec
 docker compose exec api python -m app.cli cargar-demo   # opcional, solo desarrollo
+docker compose exec api python -m app.cli subir-archivos-locales   # sube a Neon las fotos que solo estén en este equipo
 # Frontend:  http://localhost:5173      API: http://localhost:8000/api/docs      Correo: http://localhost:8025
 curl http://localhost:8000/api/v1/salud    # {"api":"ok","bd":"ok"}
 
@@ -2271,8 +2305,10 @@ docker compose exec db psql -U diagnostia -d diagnostia -c "SELECT COUNT(*) FROM
   - máquina de estados;
   - cálculo de totales;
   - fechas estimadas en días hábiles;
-  - construcción del prompt;
+  - construcción del prompt (formulario completo, fotos en orden y en alto detalle, esquema estricto sin enlaces);
+  - posproceso de la respuesta de la IA (orden de las fases, límites y procedimiento en texto);
   - plantillas de mensajes, incluidas las del personal (bienvenida, recuperación y alertas);
+  - correos al cliente: imágenes embebidas por CID como partes en línea, `Date` y `Message-ID` con el dominio del remitente, ningún correo con dirección, teléfono ni horario, y términos convertidos en lista;
   - descripción del navegador para las alertas ("Chrome en Windows", sin versión).
 - **Backend de integración** (PostgreSQL real con testcontainers, el SQL de la sección 8 y las migraciones):
   - cada endpoint, con sus permisos por rol (las rutas públicas de recuperación están en la lista blanca);
@@ -2281,21 +2317,25 @@ docker compose exec db psql -U diagnostia -d diagnostia -c "SELECT COUNT(*) FROM
   - outbox de avisos y reintentos;
   - correo de bienvenida al crear un técnico;
   - recuperación de contraseña y alertas (`test_seguridad_cuenta.py`): el primer acceso y el cambio de la provisional no avisan; aviso por otro equipo; un solo aviso de bloqueo; respuesta igual exista o no la cuenta y límite de envíos; enlace de un solo uso que desbloquea y revoca sesiones; tokens ajenos rechazados.
-  - catálogo de daños, daño en la orden y reglas DG021 y DG030.
-- **Estado actual (v1.3):** 62 pruebas unitarias y 41 de integración en el backend, 18 en el frontend y los 7 escenarios E2E, todos en verde.
+  - catálogo de daños, daño en la orden y reglas DG021 y DG030;
+  - las 3 fotos obligatorias del ingreso (`FOTOS_INCOMPLETAS`) y el detalle del análisis de IA (observaciones por foto y pasos por fase);
+  - 404 de una foto cuyo archivo no está en el almacenamiento.
+- **Estado actual (v1.5, 2026-11-11):** 65 pruebas unitarias y 47 de integración en el backend, 18 en el frontend y los 7 escenarios E2E, todos en verde; Ruff y mypy limpios. `test_almacenamiento_bd.py` (6 pruebas) cubre `AlmacenamientoBD` contra PostgreSQL real: guardar con copia local, mover, leer del disco y subir, sincronizar solo lo que falta, borrar temporales vencidos y registrar en el log un fallo de la copia local. Las demás pruebas de integración usan `DiscoLocal`; las E2E usan `ALMACENAMIENTO_PROVEEDOR=bd`.
 - **Frontend:**
   - componentes del sistema de diseño (estados y accesibilidad);
   - formularios (validaciones);
-  - hooks de datos con MSW.
+  - hooks de datos con MSW;
+  - vista del análisis de IA (`AnalisisIA.test.tsx`): evidencia por foto y pasos numerados por fase.
 - **E2E con Playwright:**
   1. Login de administrador → crear técnico con 2 especialidades → copiar credenciales.
   2. Primer ingreso del técnico → cambio de contraseña.
-  3. Nuevo ingreso → confirmación (abrir el enlace desde Mailpit) → guardar → código.
-  4. Análisis IA con adaptador falso → aprobar → diagnóstico final.
+  3. Nuevo ingreso con las 3 fotos y el daño del catálogo → confirmación (abrir el enlace desde Mailpit) → guardar → código.
+  4. Análisis IA con adaptador falso → se ven el procedimiento de reparación y la fase de comprobación → aprobar → diagnóstico final.
   5. Orden de trabajo → enviar → el cliente consulta y acepta → avanzar hasta Listo → el cliente descarga el PDF.
   6. Corrección con versión 2 → el cliente rechaza → ticket cancelado.
   7. Bloqueo del portal tras 5 fallos.
   8. Accesibilidad con axe en cada pantalla.
+- **Dónde se ejecutan las E2E:** crean técnicos, clientes y tickets, y envían correos. Se ejecutan contra un stack aislado con base local temporal, Mailpit e `IA_PROVEEDOR=falso` (`E2E_URL` y `MAILPIT_URL` apuntan a él), nunca contra el stack que usa Neon y Gmail. Cada ejecución parte de una base vacía, así que los escenarios no pueden depender de datos previos.
 
 ---
 
@@ -2321,6 +2361,8 @@ docker compose exec db psql -U diagnostia -d diagnostia -c "SELECT COUNT(*) FROM
 | 11. Seguridad de la cuenta | Recuperación de contraseña por correo y alertas de seguridad (migración `0003`) | `feat/seguridad-cuenta` | `test_seguridad_cuenta.py` verde; revisión de las pantallas en el navegador |
 | 12. Base en la nube | PostgreSQL en Neon, Compose con la base local como perfil opcional y correo real por Gmail | `feat/bd-neon` | Conteos idénticos entre la base local y Neon; la API funciona con la base local apagada |
 | 13. Catálogo de daños | Daño reportado en el ingreso, daño encontrado en la orden y su visibilidad para el cliente (migración `0004`) | `rol/tecnico` | Pruebas de DG021 y DG030 verdes; migración probada de ida y vuelta |
+| 14. Diagnóstico con IA mejorado | Modelo `gpt-6.1-terra`, análisis conjunto del formulario y las fotos, pasos de reparación por fase, 3 fotos obligatorias con subida de archivo o cámara (sin migración) | `rol/tecnico` | 103 pruebas del backend, 18 del frontend y 7 E2E verdes; análisis real con la clave en menos de `OPENAI_TIMEOUT_S` |
+| 15. Archivos en la nube y correos | Fotos y archivos en Neon (migración `0005`) con sincronización desde el disco; rediseño de los correos al cliente | `main` (directo) | 106 pruebas del backend verdes; las fotos se ven igual desde cualquier equipo; Ruff y mypy limpios |
 
 **Definición de terminado (cada fase):** compila sin advertencias; Ruff, mypy y ESLint limpios; pruebas verdes; cobertura de servicios ≥ 80 %; pantallas revisadas contra el Figma y la sección 10 en 390 px y 1440 px, en claro y en oscuro; sin textos de relleno ni datos simulados en producción.
 
@@ -2344,4 +2386,10 @@ docker compose exec db psql -U diagnostia -d diagnostia -c "SELECT COUNT(*) FROM
 - [ ] Las alertas de seguridad llegan por correo en un acceso desde otro equipo, en un bloqueo y en un cambio de contraseña.
 - [ ] El técnico nuevo recibe sus credenciales por correo, o el administrador ve el aviso para entregarlas en persona.
 - [ ] El técnico elige el daño del catálogo según el tipo de equipo, y el cliente ve el daño reportado y el encontrado.
-- [ ] La API funciona contra Neon con la base local apagada; ningún secreto (Neon, SMTP, JWT) está en el repositorio.
+- [ ] La API funciona contra Neon con la base local apagada; ningún secreto (Neon, SMTP, JWT, OpenAI) está en el repositorio.
+- [ ] El ingreso exige las 3 fotos, y cada una se puede subir desde un archivo o tomar con la cámara (celular y PC).
+- [ ] El análisis de IA usa el formulario completo y las fotos, devuelve el diagnóstico general y los pasos por fase sin enlaces, y responde dentro de `OPENAI_TIMEOUT_S`.
+- [ ] Las E2E se ejecutaron contra un stack aislado, sin tocar Neon ni enviar correos reales.
+- [ ] Las fotos de tickets y perfiles se ven desde cualquier equipo que use Neon (`ALMACENAMIENTO_PROVEEDOR=bd`).
+- [ ] Los correos al cliente muestran sus imágenes en Gmail y Outlook, no llegan a spam y no incluyen dirección, teléfono ni horario.
+- [ ] `JWT_SECRETO` de producción es propio (no el de `.env.example`) y tiene al menos 32 bytes; no quedan cuentas ni datos de prueba en la base de producción.
