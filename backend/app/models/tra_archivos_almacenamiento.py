@@ -19,4 +19,3 @@ class ArchivoAlmacenamiento(Base):
     arc_estado: Mapped[EstadoRegistro] = mapped_column(ESTADO_REGISTRO, server_default=FetchedValue())
     arc_fecha_creacion: Mapped[FechaServidor]
     arc_fecha_actualizacion: Mapped[FechaServidor]
-

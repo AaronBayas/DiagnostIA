@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from app.adapters.ai import crear_diagnostico_ia
 from app.adapters.messaging.canales import crear_canales
 from app.adapters.pdf.generador import GeneradorWeasyPrint
-from app.adapters.storage.almacenamiento import AlmacenamientoBD, DiscoLocal
+from app.adapters.storage.almacenamiento import Almacenamiento, AlmacenamientoBD, DiscoLocal
 from app.api.v1 import admin, auth, publico, tecnico
 from app.core.config import Configuracion, obtener_configuracion
 from app.core.errores import registrar_manejadores
@@ -31,10 +31,12 @@ _log = obtener_logger("api")
 
 def crear_adaptadores(cfg: Configuracion) -> Adaptadores:
     disco = DiscoLocal(cfg.almacenamiento_ruta)
-    if cfg.almacenamiento_proveedor == "bd":
-        almacenamiento = AlmacenamientoBD(fabrica=fabrica_sesiones(), disco_fallback=disco)
-    else:
-        almacenamiento = disco
+    # bd: Neon con copia en el disco (por defecto); disco: solo este equipo
+    almacenamiento: Almacenamiento = (
+        AlmacenamientoBD(fabrica=fabrica_sesiones(), disco_fallback=disco)
+        if cfg.almacenamiento_proveedor == "bd"
+        else disco
+    )
 
     return Adaptadores(
         configuracion=cfg,
@@ -57,7 +59,9 @@ def crear_app(adaptadores: Adaptadores | None = None, con_trabajador: bool = Tru
         else:
             if isinstance(app.state.adaptadores.almacenamiento, AlmacenamientoBD):
                 try:
-                    subidos = await app.state.adaptadores.almacenamiento.sincronizar_desde_disco(cfg.almacenamiento_ruta)
+                    subidos = await app.state.adaptadores.almacenamiento.sincronizar_desde_disco(
+                        cfg.almacenamiento_ruta
+                    )
                     if subidos > 0:
                         _log.info(f"Sincronizados {subidos} archivos locales en Neon")
                 except Exception as error:
