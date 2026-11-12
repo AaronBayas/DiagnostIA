@@ -1,9 +1,9 @@
-import { CheckCircle2, ChevronDown, Download, MapPin, RefreshCw, XCircle } from "lucide-react";
+import { CheckCircle2, ChevronDown, Download, RefreshCw, XCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, Navigate } from "react-router";
 
 import { ErrorApi } from "@/api/cliente";
-import { useConfiguracionPublica, useResponderOrden, useSeguimiento } from "@/api/hooks";
+import { useResponderOrden, useSeguimiento } from "@/api/hooks";
 import type { OrdenPendiente, OrdenPublica, Seguimiento } from "@/api/tipos";
 import { Alerta, Boton, DatoFila, EstadoError, Esqueleto, InsigniaEstado, InsigniaOrden, LineaTiempo, Modal, Panel, cx, useAvisos } from "@/design-system";
 import { COLOR_ESTADO, ETAPAS, FRASE_CLIENTE, NOMBRE_ESTADO } from "@/lib/estados";
@@ -315,22 +315,21 @@ function HistorialOrdenes({ s }: { s: Seguimiento }) {
 }
 
 function ListoParaRetirar({ s }: { s: Seguimiento }) {
-  const cfg = useConfiguracionPublica();
-  const mapa = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(cfg.data?.direccion ?? "")}`;
   return (
     <section className="rounded-panel border-2 border-listo bg-listo-fondo p-5">
       <h2 className="flex items-center gap-2 text-h2">
         <CheckCircle2 size={20} className="text-listo" aria-hidden /> Listo para retirar
       </h2>
-      <dl className="mt-3">
-        <DatoFila etiqueta="Horario">{cfg.data?.horario}</DatoFila>
-        <DatoFila etiqueta="Dirección">{cfg.data?.direccion}</DatoFila>
-        <DatoFila etiqueta="Teléfono">{cfg.data?.telefono}</DatoFila>
-      </dl>
+      <div className="mt-3 space-y-2 text-texto">
+        <p>
+          <strong className="text-titulo">¡Buenas noticias, {s.nombre_cliente}!</strong> La reparación de tu equipo terminó y ya puedes retirarlo.
+        </p>
+        <p>
+          Al momento del retiro, presenta tu código de seguimiento <strong className="codigo text-titulo">{s.codigo}</strong>. Antes de entregártelo, lo revisaremos contigo para que compruebes que todo funciona correctamente.
+        </p>
+        <p className="font-medium text-titulo">¡Gracias por confiar en nosotros!</p>
+      </div>
       <div className="mt-4 flex flex-col gap-2 sm:flex-row">
-        <a href={mapa} target="_blank" rel="noopener noreferrer" className="inline-flex h-12 items-center justify-center gap-2 rounded-boton border border-borde bg-superficie px-5 font-medium text-titulo hover:bg-superficie-2">
-          <MapPin size={18} aria-hidden /> Cómo llegar
-        </a>
         {s.version_aceptada && (
           <a href={`/api/v1/publico/ordenes/${s.version_aceptada}/pdf`} className="inline-flex h-12 items-center justify-center gap-2 rounded-boton bg-acento px-5 font-medium text-sobre-acento hover:bg-acento-hover">
             <Download size={18} aria-hidden /> Descargar orden de trabajo (PDF)

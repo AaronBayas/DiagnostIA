@@ -4,6 +4,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.adapters.messaging.plantillas import items_terminos
 from app.core.errores import NoEncontradoError, ReglaNegocioError
 from app.core.reloj import ahora, formatear_fecha_hora
 from app.domain.enums import CanalNotificacion, EstadoOrdenTrabajo, TipoItemOrden, TipoNotificacionCliente
@@ -165,7 +166,11 @@ async def contexto_pdf(sesion: AsyncSession, orden: OrdenTrabajo, ticket: Ticket
             "direccion": cfg.cfg_direccion,
             "telefono": cfg.cfg_telefono_contacto,
         },
-        "terminos": {"version": terminos.tyc_version, "contenido": terminos.tyc_contenido},
+        "terminos": {
+            "version": terminos.tyc_version,
+            "contenido": terminos.tyc_contenido,
+            "lista": items_terminos(terminos.tyc_contenido),
+        },
         "o": {
             "numero": orden.ort_numero,
             "version": orden.ort_version,
