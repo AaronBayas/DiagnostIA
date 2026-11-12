@@ -219,14 +219,15 @@ class TestPlantillas:
             in construir_mensaje(TipoNotificacionCliente.CAMBIO_ESTADO, CanalNotificacion.WHATSAPP, c).texto
         )
 
-    def test_correo_cliente_embebe_el_logo_y_los_iconos(self) -> None:
+    def test_correo_cliente_embebe_solo_el_logo(self) -> None:
         c = self._contexto()
         c.secciones = [("Tu equipo", [("Equipo", "Laptop Lenovo")])]
         m = construir_mensaje(TipoNotificacionCliente.ORDEN_SERVICIO, CanalNotificacion.CORREO, c)
         assert m.html and "¡Recibimos tu equipo!" in m.html and "<strong>K7M2Q9</strong>" in m.html
         correo = CorreoSmtp(Configuracion())._construir("maria@correo.ec", m)
         embebidas = {p["Content-ID"] for p in correo.walk() if p.get_content_maintype() == "image"}
-        assert {"<pie>", "<check-cabecera>", "<icono-equipo>"} <= embebidas
+        # Solo el logo: con las imagenes bloqueadas (por ejemplo en spam) el correo se lee completo
+        assert embebidas == {"<pie>"}
         imagenes = [p for p in correo.walk() if p.get_content_maintype() == "image"]
         assert all(p.get_content_disposition() == "inline" for p in imagenes)  # no son adjuntos
         dominio = Configuracion().smtp_remitente.rpartition("@")[2].rstrip(">")
@@ -246,6 +247,7 @@ class TestPlantillas:
             for contenido in (m.texto, m.html or ""):
                 assert "Av. República" not in contenido and "0987654321" not in contenido
                 assert HORARIO_ATENCION not in contenido
+                assert "presupuesto" not in contenido.lower()  # seccion 18: siempre "orden de trabajo"
 
     def test_terminos_en_items(self) -> None:
         assert items_terminos("TÉRMINOS\n\na) Uno\nsigue\n\nb) Dos") == [("a", "Uno sigue"), ("b", "Dos")]

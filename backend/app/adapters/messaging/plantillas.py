@@ -189,6 +189,7 @@ class PlantillaCliente(PlantillaMensaje):
 
 class ConfirmacionIngreso(PlantillaCliente):
     titulo = "¡Confirmación de ingreso!"
+    subtitulo = "Revisa los datos y acepta el ingreso de tu equipo."
     estilo: ClassVar[dict[str, bool]] = {
         "boton_icono": True,
         "boton_flecha": True,
@@ -264,7 +265,7 @@ class CambioEstado(PlantillaMensaje):
 class OrdenTrabajoEnviada(PlantillaCliente):
     plantilla_whatsapp = "orden_trabajo_enviada"
     titulo = "¡Orden de trabajo creada!"
-    subtitulo = "Revisa el presupuesto de la reparación de tu equipo."
+    subtitulo = "Revisa la orden de trabajo de la reparación de tu equipo."
     estilo: ClassVar[dict[str, bool]] = {
         "mostrar_codigo": True,
         "mayusculas": True,
