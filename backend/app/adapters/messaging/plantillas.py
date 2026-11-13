@@ -10,7 +10,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from markupsafe import Markup
 
 from app.adapters.messaging.puerto import Mensaje
-from app.core.config import HORARIO_ATENCION, MAX_INTENTOS_LOGIN, MINUTOS_BLOQUEO_LOGIN
+from app.core.config import MAX_INTENTOS_LOGIN, MINUTOS_BLOQUEO_LOGIN
 from app.domain.enums import CanalNotificacion, TipoNotificacionCliente
 
 DIR_PLANTILLAS = Path(__file__).resolve().parents[2] / "templates"
@@ -222,7 +222,7 @@ class ConfirmacionIngreso(PlantillaCliente):
 
 
 class OrdenServicio(PlantillaCliente):
-    plantilla_whatsapp = "orden_servicio"
+    plantilla_whatsapp = "ingreso_del_equipo"
     titulo = "¡Recibimos tu equipo!"
     estilo: ClassVar[dict[str, bool]] = {"mostrar_codigo": True}
 
@@ -237,6 +237,13 @@ class OrdenServicio(PlantillaCliente):
         return f"Recibimos tu equipo · código {c.codigo}"
 
     def texto(self, c: ContextoMensaje) -> str:
+        """WhatsApp: sin enlace, remite al correo que se envia al mismo tiempo con el detalle."""
+        return (
+            f"Hola {c.nombre}. {c.negocio} recibió tu {c.tipo} {c.marca}. Tu código de seguimiento es "
+            f"{c.codigo}. Te enviamos un correo electrónico con el detalle del ingreso; revísalo."
+        )
+
+    def texto_correo(self, c: ContextoMensaje) -> str:
         return (
             f"Hola {c.nombre}. {c.negocio} recibió tu {c.tipo} {c.marca}. Tu código de seguimiento es "
             f"{c.codigo}. Consulta el avance aquí: {c.url_seguimiento} (te pediremos los 4 últimos "
@@ -244,7 +251,8 @@ class OrdenServicio(PlantillaCliente):
         )
 
     def parametros(self, c: ContextoMensaje) -> list[str]:
-        return [c.nombre, c.negocio, f"{c.tipo} {c.marca}", c.codigo, c.url_seguimiento]
+        # Plantilla ingreso_del_equipo: {{1}} nombre, {{2}} negocio, {{3}} equipo, {{4}} codigo (sin enlace)
+        return [c.nombre, c.negocio, f"{c.tipo} {c.marca}", c.codigo]
 
 
 class CambioEstado(PlantillaMensaje):
@@ -255,11 +263,12 @@ class CambioEstado(PlantillaMensaje):
 
     def texto(self, c: ContextoMensaje) -> str:
         return (
-            f"Hola {c.nombre}. Tu {c.tipo} pasó a: {c.estado}. {c.frase_estado} Detalle: {c.url_seguimiento}"
+            f"Hola {c.nombre}. Tu {c.tipo} pasó a: {c.estado}. {c.frase_estado} Número de orden: {c.codigo}."
         )
 
     def parametros(self, c: ContextoMensaje) -> list[str]:
-        return [c.nombre, c.tipo, c.estado, c.frase_estado, c.url_seguimiento]
+        """Plantilla de WhatsApp cambio_estado: {{1}} a {{5}}, sin enlace."""
+        return [c.nombre, c.tipo, c.estado, c.frase_estado, c.codigo]
 
 
 class OrdenTrabajoEnviada(PlantillaCliente):
@@ -287,6 +296,14 @@ class OrdenTrabajoEnviada(PlantillaCliente):
         return f"Te enviamos una orden de trabajo · código {c.codigo}"
 
     def texto(self, c: ContextoMensaje) -> str:
+        """WhatsApp: sin enlace, remite al correo que se envia al mismo tiempo."""
+        return (
+            f"Hola {c.nombre}. Te enviamos la orden de trabajo de tu {c.tipo} (versión {c.version}) por "
+            f"{c.total}. Revisa tu correo electrónico para aceptarla o rechazarla. Si la rechazas, se "
+            f"cobrará {c.costo_revision} por la revisión."
+        )
+
+    def texto_correo(self, c: ContextoMensaje) -> str:
         return (
             f"Hola {c.nombre}. Te enviamos la orden de trabajo de tu {c.tipo} (versión {c.version}) por "
             f"{c.total}. Revísala y acéptala o recházala aquí: {c.url_seguimiento}. Si la rechazas, se "
@@ -297,7 +314,8 @@ class OrdenTrabajoEnviada(PlantillaCliente):
         return ("Revisar orden de trabajo", c.url_seguimiento)
 
     def parametros(self, c: ContextoMensaje) -> list[str]:
-        return [c.nombre, c.tipo, str(c.version), c.total, c.url_seguimiento, c.costo_revision]
+        """Plantilla de WhatsApp orden_trabajo_enviada: {{1}} a {{5}}, sin enlace."""
+        return [c.nombre, c.tipo, str(c.version), c.total, c.costo_revision]
 
 
 class AvisoFinalizacion(PlantillaCliente):
@@ -326,15 +344,16 @@ class AvisoFinalizacion(PlantillaCliente):
 
     def texto(self, c: ContextoMensaje) -> str:
         return (
-            f"Hola {c.nombre}. Tu {c.tipo} está listo para retirar en {c.direccion}, "
-            f"{HORARIO_ATENCION}. Código: {c.codigo}."
+            f"Hola {c.nombre}. La reparación de tu {c.tipo} terminó y ya está listo para retirar. "
+            f"Número de orden: {c.codigo}. Te enviamos un correo electrónico con el detalle."
         )
 
     def texto_correo(self, c: ContextoMensaje) -> str:
         return f"Hola {c.nombre}. Tu {c.tipo} está listo para retirar. Código: {c.codigo}."
 
     def parametros(self, c: ContextoMensaje) -> list[str]:
-        return [c.nombre, c.tipo, c.direccion, c.codigo]
+        """Plantilla de WhatsApp aviso_finalizacion: {{1}} a {{3}}, sin direccion ni horario."""
+        return [c.nombre, c.tipo, c.codigo]
 
 
 PLANTILLAS: dict[TipoNotificacionCliente, PlantillaMensaje] = {

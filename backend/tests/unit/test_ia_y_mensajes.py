@@ -191,8 +191,26 @@ class TestPlantillas:
         m = construir_mensaje(
             TipoNotificacionCliente.ORDEN_SERVICIO, CanalNotificacion.WHATSAPP, self._contexto()
         )
-        assert "K7M2Q9" in m.texto and "https://taller.ec/seguimiento?codigo=K7M2Q9" in m.texto
-        assert m.plantilla == "orden_servicio" and m.html is None
+        assert "K7M2Q9" in m.texto and "correo electrónico" in m.texto and "https://" not in m.texto
+        assert m.plantilla == "ingreso_del_equipo" and m.html is None
+        assert m.parametros == ["María", "DiagnostIA", "laptop Lenovo", "K7M2Q9"]
+
+    def test_variables_de_whatsapp_coinciden_con_las_plantillas_de_meta(self) -> None:
+        c = self._contexto()
+
+        def whatsapp(tipo: TipoNotificacionCliente) -> list[str]:
+            return construir_mensaje(tipo, CanalNotificacion.WHATSAPP, c).parametros
+
+        assert whatsapp(TipoNotificacionCliente.CAMBIO_ESTADO) == [
+            "María", "laptop", "Pruebas", "Estamos haciendo las pruebas finales.", "K7M2Q9"
+        ]  # fmt: skip
+        assert whatsapp(TipoNotificacionCliente.ORDEN_TRABAJO_ENVIADA) == [
+            "María", "laptop", "2", "$140,00", "$10,00"
+        ]  # fmt: skip
+        assert whatsapp(TipoNotificacionCliente.AVISO_FINALIZACION) == ["María", "laptop", "K7M2Q9"]
+        for tipo in TipoNotificacionCliente:
+            if tipo != TipoNotificacionCliente.CONFIRMACION_INGRESO:  # solo por correo
+                assert all(p and "https://" not in p for p in whatsapp(tipo))
 
     def test_orden_trabajo_menciona_costo_y_version(self) -> None:
         m = construir_mensaje(
@@ -210,12 +228,8 @@ class TestPlantillas:
 
     def test_finalizacion_y_cambio_estado(self) -> None:
         c = self._contexto()
-        assert (
-            "Av. República 412"
-            in construir_mensaje(
-                TipoNotificacionCliente.AVISO_FINALIZACION, CanalNotificacion.WHATSAPP, c
-            ).texto
-        )
+        listo = construir_mensaje(TipoNotificacionCliente.AVISO_FINALIZACION, CanalNotificacion.WHATSAPP, c)
+        assert "listo para retirar" in listo.texto and "Av. República 412" not in listo.texto
         assert (
             "pasó a: Pruebas"
             in construir_mensaje(TipoNotificacionCliente.CAMBIO_ESTADO, CanalNotificacion.WHATSAPP, c).texto
