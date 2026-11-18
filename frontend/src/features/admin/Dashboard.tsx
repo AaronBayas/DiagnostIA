@@ -52,12 +52,12 @@ function Contenido({ d }: { d: DashboardAdmin }) {
         <Kpi etiqueta="Cancelados del mes" valor={i.cancelados_mes} icono={XCircle} detalle={`${String(i.porcentaje_cancelados).replace(".", ",")} % de los ingresos del mes`} />
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-[1.4fr_1fr]">
-        <Panel titulo="Tickets por estado" accion={<Link to="/admin/tickets" className="text-sm font-medium text-acento-texto hover:underline">Ver tickets</Link>}>
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1.4fr_1fr]">
+        <Panel titulo="Tickets por estado" accion={<Link to="/admin/tickets" className="inline-flex min-h-8 items-center text-sm font-medium text-acento-texto hover:underline">Ver tickets</Link>}>
           <ul className="flex flex-col gap-3">
             {d.por_estado.map((e) => (
               <li key={e.estado}>
-                <Link to={`/admin/tickets?estado=${e.estado}`} className="group grid grid-cols-[120px_1fr_40px] items-center gap-3 rounded-boton px-1 py-1 hover:bg-superficie-2">
+                <Link to={`/admin/tickets?estado=${e.estado}`} className="group grid grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)_2.5rem] items-center gap-3 rounded-boton px-1 py-1 hover:bg-superficie-2">
                   <span className="text-base text-titulo">{NOMBRE_ESTADO[e.estado]}</span>
                   <span className="h-2.5 overflow-hidden rounded-full bg-superficie-2">
                     <span className={cx("block h-full rounded-full", COLOR_ESTADO[e.estado].barra)} style={{ width: `${(e.total / maximo) * 100}%` }} />
@@ -81,8 +81,12 @@ function Contenido({ d }: { d: DashboardAdmin }) {
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-medium text-titulo">{t.nombre}</span>
                       <span className="block truncate text-sm text-suave">{t.especialidades.join(", ")}</span>
+                      {/* Celular: la carga va bajo el nombre para que el nombre no se corte */}
+                      <span className="block text-sm text-titulo tabular sm:hidden">
+                        {t.tickets_activos} {t.tickets_activos === 1 ? "ticket activo" : "tickets activos"}
+                      </span>
                     </span>
-                    <span className="text-sm whitespace-nowrap text-titulo tabular">
+                    <span className="hidden shrink-0 text-sm whitespace-nowrap text-titulo tabular sm:inline">
                       {t.tickets_activos} {t.tickets_activos === 1 ? "ticket activo" : "tickets activos"}
                     </span>
                     <ChevronRight size={18} className="text-tenue" aria-hidden />
@@ -94,11 +98,11 @@ function Contenido({ d }: { d: DashboardAdmin }) {
         </Panel>
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-[1fr_1.4fr]">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1fr_1.4fr]">
         <Panel titulo="Tiempo promedio por estado" subtitulo="Últimos 28 días">
           <ul className="flex flex-col gap-4">
             {d.tiempos.map((t) => (
-              <li key={t.estado} className="grid grid-cols-[120px_1fr_80px] items-center gap-3">
+              <li key={t.estado} className="grid grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)_5rem] items-center gap-3">
                 <span className="text-base text-titulo">{NOMBRE_ESTADO[t.estado]}</span>
                 <span className="h-2.5 overflow-hidden rounded-full bg-superficie-2">
                   <span className={cx("block h-full rounded-full", COLOR_ESTADO[t.estado].barra)} style={{ width: `${((t.segundos ?? 0) / maxTiempo) * 100}%` }} />
