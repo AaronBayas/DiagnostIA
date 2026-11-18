@@ -82,7 +82,7 @@ function Contenido({ s, actualizado, actualizando, alActualizar }: { s: Seguimie
             )}
             <div className="mt-4 flex flex-wrap items-center gap-3 text-sm text-suave">
               <span aria-live="polite">Actualizado {hace(new Date(actualizado))}</span>
-              <button type="button" onClick={alActualizar} className="inline-flex items-center gap-1 font-medium text-acento-texto hover:underline" disabled={actualizando}>
+              <button type="button" onClick={alActualizar} className="-my-3 inline-flex min-h-11 items-center gap-1 font-medium text-acento-texto hover:underline" disabled={actualizando}>
                 <RefreshCw size={14} className={actualizando ? "animate-spin" : ""} aria-hidden /> Actualizar ahora
               </button>
             </div>

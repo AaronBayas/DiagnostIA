@@ -10,8 +10,17 @@ import { useEffect, useRef, useState } from "react";
 import { Alerta, Boton, Modal } from "@/design-system";
 
 /** Pantallas tactiles (celular o tableta): la camara nativa del sistema da mejor resultado. */
+/** Celular o tableta: la camara nativa del sistema (input con capture) abre la camara trasera y no exige HTTPS.
+ *  Ademas de la pantalla tactil se mira el navegador: un telefono en "modo escritorio" o un iPad (que se
+ *  presenta como Mac) pueden informar un puntero fino y aun asi deben usar la camara del dispositivo. */
 export function usaCamaraNativa(): boolean {
-  return typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches === true;
+  if (typeof window === "undefined") return false;
+  const tactil = window.matchMedia?.("(pointer: coarse)").matches === true;
+  const agente = navigator.userAgent;
+  const movil =
+    /Android|iPhone|iPad|iPod|Mobile/i.test(agente) ||
+    (/Macintosh/.test(agente) && navigator.maxTouchPoints > 1);
+  return tactil || movil;
 }
 
 export function camaraDisponible(): boolean {

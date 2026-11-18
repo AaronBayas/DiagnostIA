@@ -99,10 +99,10 @@ export function PublicoLayout({ titulo, children, conSalida, portada, amplio }: 
             </p>
           </div>
           <nav aria-label="Enlaces del portal" className="flex flex-wrap gap-x-6 gap-y-2">
-            <Link to="/terminos" className="hover:text-titulo hover:underline">
+            <Link to="/terminos" className="inline-flex min-h-8 items-center hover:text-titulo hover:underline">
               Términos y condiciones
             </Link>
-            <Link to="/login" className="hover:text-titulo hover:underline">
+            <Link to="/login" className="inline-flex min-h-8 items-center hover:text-titulo hover:underline">
               Acceso del personal
             </Link>
           </nav>

@@ -15,7 +15,7 @@ export default function NoEncontrada() {
         titulo="No encontramos esta página"
         descripcion="Revisa la dirección o vuelve al inicio."
         accion={
-          <Link to="/" className="font-medium text-acento-texto hover:underline">
+          <Link to="/" className="inline-flex min-h-11 items-center px-2 font-medium text-acento-texto hover:underline">
             Ir al inicio
           </Link>
         }

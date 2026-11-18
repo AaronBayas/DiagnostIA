@@ -27,7 +27,7 @@ export default function DetalleTecnico() {
   const t = consulta.data;
   return (
     <Contexto.Provider value={{ borrador, setBorrador }}>
-      <Link to="/tecnico/tickets" className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-acento-texto hover:underline">
+      <Link to="/tecnico/tickets" className="mb-2 inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-acento-texto hover:underline">
         <ArrowLeft size={16} aria-hidden /> Volver a tickets
       </Link>
       <div className="mb-5 flex flex-wrap items-start justify-between gap-4">

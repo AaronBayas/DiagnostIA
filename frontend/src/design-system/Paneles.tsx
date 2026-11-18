@@ -16,7 +16,7 @@ type PanelProps = {
 
 export function Panel({ titulo, subtitulo, accion, children, className, cuerpoClassName, id }: PanelProps) {
   return (
-    <section id={id} className={cx("rounded-panel border border-borde bg-superficie shadow-panel", className)}>
+    <section id={id} className={cx("min-w-0 rounded-panel border border-borde bg-superficie shadow-panel", className)}>
       {(titulo || accion) && (
         <header className="flex flex-wrap items-start justify-between gap-3 border-b border-borde-suave px-5 py-4">
           <div className="min-w-0">

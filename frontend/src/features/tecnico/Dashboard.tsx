@@ -152,8 +152,8 @@ export default function DashboardTecnico() {
           </Panel>
         )}
 
-        <div className="grid gap-4 xl:grid-cols-[2fr_1fr]">
-          <Panel titulo="Mis tickets activos" accion={<Link to="/tecnico/tickets" className="text-sm font-medium text-acento-texto hover:underline">Ver todos</Link>} cuerpoClassName="p-3 md:p-0">
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-[2fr_1fr]">
+          <Panel titulo="Mis tickets activos" accion={<Link to="/tecnico/tickets" className="inline-flex min-h-8 items-center text-sm font-medium text-acento-texto hover:underline">Ver todos</Link>} cuerpoClassName="p-3 md:p-0">
             {d ? <TablaTickets filas={d.activos} vacio="No tienes tickets activos" /> : <Esqueleto className="m-4 h-48" />}
           </Panel>
           <BusquedaRapida />
