@@ -311,7 +311,22 @@ export function DanioOrden({ orden }: { orden: Orden }) {
 
 export function LineasOrden({ orden }: { orden: Orden }) {
   return (
-    <div className="overflow-x-auto">
+    <>
+      {/* Celular: una tarjeta por linea, con precio y total siempre visibles */}
+      <ul className="flex flex-col gap-2 md:hidden" aria-label="Líneas de la orden de trabajo">
+        {orden.lineas.map((l) => (
+          <li key={l.id} className="rounded-boton border border-borde-suave bg-superficie-2 px-3 py-2.5">
+            <div className="flex items-start justify-between gap-3">
+              <span className="min-w-0 break-words text-titulo">{l.descripcion}</span>
+              <span className="shrink-0 font-semibold tabular text-titulo">{dinero(l.total)}</span>
+            </div>
+            <p className="mt-1 text-sm text-suave">
+              {NOMBRE_ITEM[l.tipo]} · {cantidad(l.cantidad)} × {dinero(l.precio_unitario)}
+            </p>
+          </li>
+        ))}
+      </ul>
+      <div className="hidden overflow-x-auto md:block">
       <table className="w-full text-left">
         <thead>
           <tr className="border-b border-borde">
@@ -334,7 +349,8 @@ export function LineasOrden({ orden }: { orden: Orden }) {
           ))}
         </tbody>
       </table>
-    </div>
+      </div>
+    </>
   );
 }
 

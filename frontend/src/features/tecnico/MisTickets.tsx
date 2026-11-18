@@ -104,11 +104,13 @@ export default function MisTickets() {
           </Panel>
         )}
         {consulta.data && vista === "kanban" && (
-          <div className="grid gap-3 overflow-x-auto pb-2 md:grid-cols-5">
+          <div className="grid grid-cols-1 gap-3 pb-2 md:snap-x md:auto-cols-[minmax(13rem,1fr)] md:grid-flow-col md:grid-cols-none md:overflow-x-auto">
+            {/* Celular: columnas apiladas. Desde md: columnas de al menos 13rem en una fila que se desplaza a lo ancho
+                cuando no caben (tableta y escritorio con la barra lateral), en lugar de encogerse y montarse. */}
             {ETAPAS.map((estado) => {
               const columna = tickets.filter((t) => t.estado === estado);
               return (
-                <section key={estado} aria-label={NOMBRE_ESTADO[estado]} className="flex min-w-60 flex-col rounded-panel border border-borde bg-superficie-2">
+                <section key={estado} aria-label={NOMBRE_ESTADO[estado]} className="flex min-w-0 snap-start flex-col rounded-panel border border-borde bg-superficie-2">
                   <header className="flex items-center justify-between border-b border-borde px-3 py-2.5">
                     <span className="flex items-center gap-2 text-sm font-semibold text-titulo">
                       <PuntoEstado estado={estado} /> {NOMBRE_ESTADO[estado]}
@@ -120,7 +122,7 @@ export default function MisTickets() {
                       <li key={t.codigo}>
                         <Link to={`/tecnico/tickets/${t.codigo}`} className="transicion block rounded-boton border border-borde bg-superficie p-3 hover:border-acento-foco">
                           <span className="codigo text-sm text-acento-texto">{t.codigo}</span>
-                          <span className="mt-1 block text-base text-titulo">{t.equipo}</span>
+                          <span className="mt-1 block break-words text-base text-titulo">{t.equipo}</span>
                           <span className="block text-sm text-suave">{t.cliente}</span>
                           <span className="mt-1 flex justify-between text-xs text-suave">
                             <span className="codigo">{t.serial ?? ""}</span>
