@@ -279,7 +279,8 @@ async def _ingreso_demo(
     danio = next((d for d in await catalogos.danios(tipos[tipo]) if d.cda_nombre == nombre_danio), None)
     actor = tecnicos[tec]
     servicio = IngresoServicio(sesion, a, AvisosServicio(sesion, a.configuracion))
-    fotos = [await servicio.subir_temporal(foto_demo((40 + 30 * p, 60, 90))) for p in (1, 2)]
+    # Las 3 zonas son obligatorias desde la v1.3: vista general, zona afectada y otra zona afectada
+    fotos = [await servicio.subir_temporal(foto_demo((40 + 30 * p, 60, 90))) for p in (1, 2, 3)]
     formulario = FormularioIngreso(
         cliente=ClienteIngreso(
             nombre_completo=nombre, telefono=telefono, correo=mail, identificacion=identificacion
