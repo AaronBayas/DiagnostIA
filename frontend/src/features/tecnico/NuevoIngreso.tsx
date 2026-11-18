@@ -180,13 +180,15 @@ export default function NuevoIngreso() {
           {c && <TarjetaConfirmacion c={c} alLiberar={liberar} />}
           {crear.error && <Alerta tono="peligro">{crear.error.message}</Alerta>}
           {guardar.error && <Alerta tono="peligro">{guardar.error.message}</Alerta>}
-          <div className="flex flex-wrap justify-end gap-2">
-            <Boton variante="secundario" onClick={() => (formulario.formState.isDirty || c ? setDescartar(true) : navegar("/tecnico"))}>
+          {/* Celular: "Guardar ingreso" a todo el ancho debajo de los otros dos, en vez de quedar suelto en una segunda fila */}
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:justify-end">
+            <Boton variante="secundario" className={bloqueado ? "col-span-2" : undefined} onClick={() => (formulario.formState.isDirty || c ? setDescartar(true) : navegar("/tecnico"))}>
               Cancelar
             </Boton>
             {!bloqueado && (
-              <Boton variante="secundario" icono={Mail} cargando={crear.isPending} onClick={() => void confirmarCliente()}>
-                Confirmar por el cliente
+              <Boton variante="secundario" icono={Mail} cargando={crear.isPending} aria-label="Confirmar por el cliente" onClick={() => void confirmarCliente()}>
+                <span className="sm:hidden">Confirmar</span>
+                <span className="hidden sm:inline">Confirmar por el cliente</span>
               </Boton>
             )}
             <BotonGuardar
@@ -219,7 +221,7 @@ function BotonGuardar({ habilitado, cargando, alGuardar }: { habilitado: boolean
     if (habilitado) ref.current?.focus();
   }, [habilitado]);
   return (
-    <Boton ref={ref} icono={Save} disabled={!habilitado} cargando={cargando} onClick={alGuardar} title={habilitado ? undefined : "Se activa cuando el cliente acepte el ingreso"}>
+    <Boton ref={ref} icono={Save} className="col-span-2" disabled={!habilitado} cargando={cargando} onClick={alGuardar} title={habilitado ? undefined : "Se activa cuando el cliente acepte el ingreso"}>
       Guardar ingreso
     </Boton>
   );
