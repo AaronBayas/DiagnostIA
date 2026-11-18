@@ -101,7 +101,7 @@ export default function Login() {
               </Campo>
               <Link
                 to="/recuperar-contrasena"
-                className="-mt-2 self-end text-base font-medium text-acento-texto hover:underline"
+                className="-my-2 inline-flex min-h-11 items-center self-end text-base font-medium text-acento-texto hover:underline"
               >
                 ¿Olvidaste tu contraseña?
               </Link>

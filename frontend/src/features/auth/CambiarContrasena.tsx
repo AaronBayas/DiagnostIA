@@ -74,7 +74,7 @@ export default function CambiarContrasena() {
           </Boton>
           <button
             type="button"
-            className="self-center text-sm font-medium text-acento-texto hover:underline"
+            className="inline-flex min-h-11 items-center self-center px-2 text-sm font-medium text-acento-texto hover:underline"
             onClick={() => salir.mutate(undefined, { onSettled: () => navegar("/login", { replace: true }) })}
           >
             Cerrar sesión

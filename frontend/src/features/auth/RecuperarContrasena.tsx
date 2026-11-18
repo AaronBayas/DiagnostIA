@@ -16,7 +16,7 @@ export function VolverAlLogin() {
   return (
     <Link
       to="/login"
-      className="inline-flex items-center gap-2 self-center text-sm font-medium text-acento-texto hover:underline"
+      className="inline-flex min-h-11 items-center gap-2 self-center px-2 text-sm font-medium text-acento-texto hover:underline"
     >
       <ArrowLeft size={16} aria-hidden /> Volver a iniciar sesión
     </Link>
