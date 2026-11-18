@@ -163,14 +163,20 @@ function Campana() {
         )}
       </button>
       {abierto && (
-        <div role="dialog" aria-label="Notificaciones" className="dg-dialogo absolute right-0 z-40 mt-2 w-[min(22rem,calc(100vw-2rem))] rounded-panel border border-borde bg-superficie shadow-dialogo">
+        // Celular: fijo bajo la barra superior con 1rem a cada lado (centrado y siempre dentro de la pantalla;
+        // anclado a la campana se salia por la izquierda). Desde sm: desplegable bajo la campana.
+        <div
+          role="dialog"
+          aria-label="Notificaciones"
+          className="dg-dialogo fixed inset-x-4 top-[4.5rem] z-40 rounded-panel border border-borde bg-superficie shadow-dialogo sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 sm:mt-2 sm:w-[22rem]"
+        >
           <div className="flex items-center justify-between border-b border-borde-suave px-4 py-3">
             <p className="text-h3 font-semibold">Notificaciones</p>
             <button type="button" className="inline-flex items-center gap-1 text-sm font-medium text-acento-texto disabled:opacity-50" disabled={!sinLeer} onClick={() => marcar.mutate("todas")}>
               <CheckCheck size={16} aria-hidden /> Marcar todo como leído
             </button>
           </div>
-          <ul className="max-h-96 overflow-y-auto">
+          <ul className="max-h-[min(24rem,calc(100dvh-10rem))] overflow-y-auto overscroll-contain">
             {bandeja.data?.elementos.length === 0 && <li className="px-4 py-6 text-center text-sm text-suave">No tienes avisos</li>}
             {bandeja.data?.elementos.map((n) => (
               <li key={n.id}>
