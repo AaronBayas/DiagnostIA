@@ -475,10 +475,14 @@ function SeccionFotos({ f }: SeccionProps) {
   };
 
   /** Celular: camara nativa. PC o tableta con camara web: ventana con la camara en vivo. */
+  /** Celular o tableta: camara nativa del dispositivo. PC: ventana con la camara web en vivo.
+   *  PC sin HTTPS (por ejemplo, por la IP de la red local): el navegador bloquea la camara web, asi que se abre
+   *  el selector del sistema con preferencia por la camara y se explica por que, en lugar de no hacer nada. */
   const tomarFoto = (posicion: number) => {
     if (usaCamaraNativa()) return camaras.current[posicion]?.click();
     if (!camaraDisponible()) {
-      avisos.mostrar("La cámara solo funciona en localhost o con HTTPS. Usa “Subir archivo”.", "info");
+      avisos.mostrar("El navegador solo permite la cámara web con HTTPS o en localhost. Elige la foto o usa la cámara desde el celular.", "info");
+      camaras.current[posicion]?.click();
       return;
     }
     setCamaraWeb(posicion);
