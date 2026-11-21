@@ -27,6 +27,8 @@ import type {
   NotificacionCliente,
   Orden,
   PaginaTickets,
+  PeriodoRendimiento,
+  Rendimiento,
   Seguimiento,
   Tecnico,
   TecnicoCreado,
@@ -171,6 +173,14 @@ export type FiltrosAdmin = { q?: string; estado?: string; tecnico?: string; desd
 
 export function useDashboardAdmin() {
   return useQuery({ queryKey: ["admin", "dashboard"], queryFn: () => api.get<DashboardAdmin>("/admin/dashboard"), refetchInterval: 60_000 });
+}
+
+export function useRendimiento(periodo: PeriodoRendimiento, fecha: string, tecnicoId: number | null) {
+  return useQuery({
+    queryKey: ["admin", "rendimiento", periodo, fecha, tecnicoId],
+    queryFn: () => api.get<Rendimiento>(`/admin/rendimiento${parametros({ periodo, fecha, tecnico_id: tecnicoId })}`),
+    placeholderData: keepPreviousData,
+  });
 }
 
 export function useTicketsAdmin(filtros: FiltrosAdmin) {

@@ -337,6 +337,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/rendimiento": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Rendimiento */
+        get: operations["rendimiento_api_v1_admin_rendimiento_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/tickets": {
         parameters: {
             query?: never;
@@ -1888,6 +1905,13 @@ export interface components {
              */
             ok: boolean;
         };
+        /** OpcionTecnico */
+        OpcionTecnico: {
+            /** Id */
+            id: number;
+            /** Nombre */
+            nombre: string;
+        };
         /** OrdenHistorialPublica */
         OrdenHistorialPublica: {
             /** Version */
@@ -2073,6 +2097,54 @@ export interface components {
             url: string;
             /** Fuente */
             fuente: string | null;
+        };
+        /** RendimientoSalida */
+        RendimientoSalida: {
+            /**
+             * Periodo
+             * @enum {string}
+             */
+            periodo: "dia" | "semana" | "mes";
+            /**
+             * Desde
+             * Format: date-time
+             */
+            desde: string;
+            /**
+             * Hasta
+             * Format: date-time
+             */
+            hasta: string;
+            /** Tecnicos Disponibles */
+            tecnicos_disponibles: components["schemas"]["OpcionTecnico"][];
+            total: components["schemas"]["RendimientoTecnico"];
+            /** Variacion Asignados */
+            variacion_asignados: number;
+            /** Filas */
+            filas: components["schemas"]["RendimientoTecnico"][];
+        };
+        /** RendimientoTecnico */
+        RendimientoTecnico: {
+            /** Id */
+            id: number;
+            /** Nombre */
+            nombre: string;
+            /** Foto Url */
+            foto_url: string | null;
+            /** Asignados */
+            asignados: number;
+            /** Finalizados */
+            finalizados: number;
+            /** Activos */
+            activos: number;
+            /** Atrasados */
+            atrasados: number;
+            /** Cancelados */
+            cancelados: number;
+            /** Porcentaje A Tiempo */
+            porcentaje_a_tiempo: number | null;
+            /** Promedio Segundos */
+            promedio_segundos: number | null;
         };
         /** RespuestaOrdenEntrada */
         RespuestaOrdenEntrada: {
@@ -2911,6 +2983,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DashboardAdminSalida"];
+                };
+            };
+        };
+    };
+    rendimiento_api_v1_admin_rendimiento_get: {
+        parameters: {
+            query?: {
+                periodo?: "dia" | "semana" | "mes";
+                fecha?: string | null;
+                tecnico_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RendimientoSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

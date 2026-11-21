@@ -3,12 +3,13 @@
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import func, select, text
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.domain.enums import EstadoRegistro
+from app.domain.enums import EstadoRegistro, EstadoReparacion
 from app.domain.estado_ticket import ESTADOS_FINALES
-from app.models import HistorialEstado, Ticket
+from app.domain.rendimiento import FilaTicket
+from app.models import FechaEstimada, HistorialEstado, Ticket
 
 
 class SupervisionRepositorio:
@@ -57,6 +58,43 @@ class SupervisionRepositorio:
             HistorialEstado.het_fecha_cambio < hasta,
         )
         return int((await self.s.execute(consulta)).scalar_one())
+
+    async def filas_rendimiento(self, tecnicos: list[int], desde: datetime) -> list[FilaTicket]:
+        """Tickets de esos tecnicos abiertos o con creacion, Listo o Cancelado desde `desde`."""
+        if not tecnicos:
+            return []
+
+        def primera(estado: EstadoReparacion) -> Any:
+            return (
+                select(func.min(HistorialEstado.het_fecha_cambio))
+                .where(
+                    HistorialEstado.tkt_id == Ticket.tkt_id,
+                    HistorialEstado.het_estado_reparacion == estado,
+                )
+                .scalar_subquery()
+            )
+
+        estimada = (
+            select(func.max(FechaEstimada.fes_fecha_estimada))
+            .where(
+                FechaEstimada.tkt_id == Ticket.tkt_id,
+                FechaEstimada.fes_estado_reparacion == EstadoReparacion.LISTO,
+                FechaEstimada.fes_estado == EstadoRegistro.ACTIVO,
+            )
+            .scalar_subquery()
+        )
+        listo, cancelado = primera(EstadoReparacion.LISTO), primera(EstadoReparacion.CANCELADO)
+        consulta = select(Ticket.usr_id_tecnico, Ticket.tkt_fecha_creacion, listo, cancelado, estimada).where(
+            Ticket.tkt_estado == EstadoRegistro.ACTIVO,
+            Ticket.usr_id_tecnico.in_(tecnicos),
+            or_(
+                Ticket.tkt_estado_reparacion.not_in(ESTADOS_FINALES),
+                Ticket.tkt_fecha_creacion >= desde,
+                listo >= desde,
+                cancelado >= desde,
+            ),
+        )
+        return [FilaTicket(*fila) for fila in (await self.s.execute(consulta)).all()]
 
     async def creados_desde(self, desde: datetime) -> int:
         consulta = select(func.count()).where(

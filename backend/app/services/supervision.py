@@ -1,12 +1,15 @@
 """Paneles del administrador y del tecnico (RF-07 a RF-09, RF-17, RF-33)."""
 
-from datetime import timedelta
+from dataclasses import replace
+from datetime import date, timedelta
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.errores import NoEncontradoError
 from app.core.reloj import a_local, ahora
-from app.domain.enums import EstadoReparacion
+from app.domain.enums import EstadoRegistro, EstadoReparacion
 from app.domain.estado_ticket import ESTADOS_FINALES, ORDEN_ETAPAS
+from app.domain.rendimiento import Metricas, Periodo, calcular, rango_anterior, rango_periodo
 from app.repositories.confirmaciones import ConfirmacionesRepositorio
 from app.repositories.notificaciones import NotificacionesUsuarioRepositorio
 from app.repositories.supervision import SupervisionRepositorio
@@ -19,6 +22,9 @@ from app.schemas.paneles import (
     DashboardAdminSalida,
     DashboardTecnicoSalida,
     Indicadores,
+    OpcionTecnico,
+    RendimientoSalida,
+    RendimientoTecnico,
     TiempoEstado,
 )
 from app.schemas.tickets import BandejaSalida
@@ -28,6 +34,21 @@ from app.services.mapeo import notificacion_usuario_salida, ticket_fila, url_fot
 ULTIMOS_TICKETS = 3
 ACTIVOS_EN_PANEL = 10
 ESTADOS_CON_TIEMPO = (EstadoReparacion.DIAGNOSTICO, EstadoReparacion.EN_REPARACION, EstadoReparacion.PRUEBAS)
+
+
+def _fila_rendimiento(id_: int, nombre: str, foto_url: str | None, m: Metricas) -> RendimientoTecnico:
+    return RendimientoTecnico(
+        id=id_,
+        nombre=nombre,
+        foto_url=foto_url,
+        asignados=m.asignados,
+        finalizados=m.finalizados,
+        activos=m.activos,
+        atrasados=m.atrasados,
+        cancelados=m.cancelados,
+        porcentaje_a_tiempo=m.porcentaje_a_tiempo,
+        promedio_segundos=m.promedio_segundos,
+    )
 
 
 class SupervisionServicio:
@@ -86,6 +107,37 @@ class SupervisionServicio:
             carga=await self._carga(),
             tiempos=[TiempoEstado(estado=e, segundos=tiempos.get(e)) for e in ESTADOS_CON_TIEMPO],
             ultimos=[ticket_fila(t) for t in ultimos],
+        )
+
+    async def rendimiento(self, periodo: Periodo, dia: date, tecnico_id: int | None) -> RendimientoSalida:
+        """Rendimiento de los tecnicos activos en el periodo que contiene `dia`."""
+        activos = [t for t in await self.usuarios.tecnicos() if t.usr_estado == EstadoRegistro.ACTIVO]
+        elegidos = [t for t in activos if tecnico_id is None or t.usr_id == tecnico_id]
+        if tecnico_id is not None and not elegidos:
+            raise NoEncontradoError("Ese técnico no existe o no está activo.", "TECNICO_NO_ENCONTRADO")
+        desde, hasta = rango_periodo(periodo, dia)
+        antes_desde, antes_hasta = rango_anterior(periodo, dia)
+        filas = await self.repo.filas_rendimiento([t.usr_id for t in elegidos], antes_desde)
+        momento = ahora()
+        actual = calcular(filas, desde, hasta, momento)
+        anterior = calcular(filas, antes_desde, antes_hasta, momento)
+        salida = [
+            _fila_rendimiento(
+                t.usr_id, t.nombre_completo, url_foto_usuario(t), actual.get(t.usr_id, Metricas())
+            )
+            for t in elegidos
+        ]
+        todos = [replace(f, tecnico_id=0) for f in filas]
+        total = calcular(todos, desde, hasta, momento).get(0, Metricas())
+        asignados_antes = sum(m.asignados for m in anterior.values())
+        return RendimientoSalida(
+            periodo=periodo,
+            desde=desde,
+            hasta=hasta,
+            tecnicos_disponibles=[OpcionTecnico(id=t.usr_id, nombre=t.nombre_completo) for t in activos],
+            total=_fila_rendimiento(0, "Todos", None, total),
+            variacion_asignados=total.asignados - asignados_antes,
+            filas=sorted(salida, key=lambda f: (-f.asignados, f.nombre)),
         )
 
     async def dashboard_tecnico(self, actor: Actor) -> DashboardTecnicoSalida:

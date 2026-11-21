@@ -6,12 +6,14 @@ from fastapi import APIRouter, Query, UploadFile
 
 from app.api.deps import AdaptadoresDep, Administrador, Sesion, Tecnicos, Tickets
 from app.core.config import MAX_BYTES_FOTO
-from app.core.reloj import ZONA_LOCAL
+from app.core.errores import ValidacionError
+from app.core.reloj import ZONA_LOCAL, a_local, ahora
 from app.domain.enums import EstadoReparacion
+from app.domain.rendimiento import Periodo
 from app.repositories.tickets import FiltroTickets
 from app.schemas.auth import EstadoTecnicoEntrada, TecnicoCreadoSalida, TecnicoEntrada, TecnicoSalida
 from app.schemas.comun import Pagina
-from app.schemas.paneles import DashboardAdminSalida
+from app.schemas.paneles import DashboardAdminSalida, RendimientoSalida
 from app.schemas.tickets import DetalleCompletoSalida, ReasignacionEntrada, TicketDetalle, TicketFila
 from app.services.supervision import SupervisionServicio
 from app.services.vistas_detalle import detalle_completo
@@ -26,6 +28,20 @@ def inicio_dia(dia: date | None) -> datetime | None:
 @router.get("/dashboard", response_model=DashboardAdminSalida)
 async def dashboard(_: Administrador, sesion: Sesion) -> DashboardAdminSalida:
     return await SupervisionServicio(sesion).dashboard_admin()
+
+
+@router.get("/rendimiento", response_model=RendimientoSalida)
+async def rendimiento(
+    _: Administrador,
+    sesion: Sesion,
+    periodo: Periodo = "semana",
+    fecha: date | None = None,
+    tecnico_id: int | None = None,
+) -> RendimientoSalida:
+    hoy = a_local(ahora()).date()
+    if fecha is not None and fecha > hoy:
+        raise ValidacionError("Elige una fecha de hoy o anterior.", "FECHA_FUTURA", "fecha")
+    return await SupervisionServicio(sesion).rendimiento(periodo, fecha or hoy, tecnico_id)
 
 
 @router.get("/tickets", response_model=Pagina[TicketFila])
