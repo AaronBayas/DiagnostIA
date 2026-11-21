@@ -8,7 +8,7 @@ from app.adapters.messaging.plantillas import ContextoMensaje, construir_mensaje
 from app.adapters.messaging.puerto import ErrorEnvio
 from app.adapters.storage.almacenamiento import preparar_imagen
 from app.core.config import REINTENTOS_CODIGO, ZONAS_FOTO
-from app.core.errores import NoEncontradoError, PermisoError, ReglaNegocioError
+from app.core.errores import NoEncontradoError, PermisoError, ReglaNegocioError, ValidacionError
 from app.core.reloj import ahora, formatear_fecha_hora
 from app.core.seguridad import generar_token_confirmacion, hash_token
 from app.domain.enums import (
@@ -47,6 +47,8 @@ from app.schemas.tickets import (
     DispositivoEncontrado,
     EquipoDetalle,
     FormularioIngreso,
+    IngresoPresencialEntrada,
+    IngresoPresencialSalida,
 )
 from app.services.avisos import AvisosServicio, contexto_base
 from app.services.contexto import Actor, Adaptadores
@@ -112,7 +114,7 @@ class IngresoServicio:
 
     # ----- Validacion -----
 
-    async def _validar_formulario(self, f: FormularioIngreso) -> None:
+    async def _validar_formulario(self, f: FormularioIngreso, actor: Actor) -> None:
         tipo = await self.catalogos.tipo(f.equipo.tipo_id)
         if tipo is None:
             raise ReglaNegocioError("Elige un tipo de equipo válido.", "TIPO_INVALIDO", "equipo.tipo_id")
@@ -132,6 +134,13 @@ class IngresoServicio:
             raise ReglaNegocioError(
                 "El técnico responsable debe estar activo y tener la especialidad del equipo.",
                 "TECNICO_NO_VALIDO",
+                "recepcion.tecnico_id",
+            )
+        # Quien registra y tiene la especialidad queda como responsable; solo sin ella se elige a otro
+        if tecnico.usr_id != actor.id and await self.usuarios.tiene_especialidad(actor.id, tipo.tdi_id):
+            raise ReglaNegocioError(
+                "Tienes la especialidad de este equipo, así que quedas como técnico responsable.",
+                "RESPONSABLE_DEBE_SER_QUIEN_REGISTRA",
                 "recepcion.tecnico_id",
             )
         if sorted(foto.posicion for foto in f.fotos) != sorted(ZONAS_FOTO):
@@ -181,7 +190,7 @@ class IngresoServicio:
     # ----- Confirmacion -----
 
     async def crear_confirmacion(self, formulario: FormularioIngreso, actor: Actor) -> ConfirmacionSalida:
-        await self._validar_formulario(formulario)
+        await self._validar_formulario(formulario, actor)
         terminos = await self.catalogos.terminos_vigentes()
         confirmacion = ConfirmacionIngreso(
             usr_id=actor.id,
@@ -196,6 +205,42 @@ class IngresoServicio:
         await self.confirmaciones.agregar(confirmacion)
         await self._enviar_correo(confirmacion, token)
         return await self.salida(confirmacion)
+
+    async def registrar_presencial(
+        self, entrada: IngresoPresencialEntrada, actor: Actor
+    ) -> IngresoPresencialSalida:
+        """v1.8: el cliente acepta los terminos en el local; se guarda el ticket y se le envia una copia."""
+        if not entrada.acepta_terminos:
+            raise ValidacionError(
+                "Marca que el cliente aceptó los términos y condiciones en el local.",
+                "TERMINOS_NO_ACEPTADOS",
+                "acepta_terminos",
+            )
+        formulario = entrada.formulario
+        await self._validar_formulario(formulario, actor)
+        terminos = await self.catalogos.terminos_vigentes()
+        momento = ahora()
+        # Aceptacion presencial: sin IP ni enlace; el tecnico que registra es quien la marco (USR_ID)
+        confirmacion = await self.confirmaciones.agregar(
+            ConfirmacionIngreso(
+                usr_id=actor.id,
+                tyc_id=terminos.tyc_id,
+                cin_correo_destino=formulario.cliente.correo.lower(),
+                cin_datos_formulario=formulario.model_dump(mode="json"),
+                cin_hash_token=hash_token(generar_token_confirmacion()),
+                cin_estado_confirmacion=EstadoConfirmacion.ACEPTADA,
+                cin_fecha_envio=momento,
+                cin_fecha_expiracion=momento + timedelta(seconds=1),
+                cin_fecha_aceptacion=momento,
+            )
+        )
+        ticket = await self.guardar_ticket(confirmacion.cin_id, actor)
+        aviso = await self._enviar_correo(confirmacion, "")
+        return IngresoPresencialSalida(
+            codigo=ticket.tkt_codigo_seguimiento,
+            correo=confirmacion.cin_correo_destino,
+            envio_estado=aviso.ncl_estado_envio,
+        )
 
     async def _renovar_token(self, confirmacion: ConfirmacionIngreso) -> str:
         cfg = await self.catalogos.configuracion()

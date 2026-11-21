@@ -564,7 +564,62 @@ async def test_tecnico_no_ve_tickets_ajenos_ni_rutas_admin(
     rosa: httpx.AsyncClient = crear_cliente()
     await rosa.post("/auth/login", json={"usuario": "rmora", "contrasena": creado["contrasena_provisional"]})
     await rosa.post("/auth/cambiar-contrasena", json={"nueva": "Rosa2026x", "confirmacion": "Rosa2026x"})
+    # Con la especialidad del equipo, el responsable es quien registra el ingreso
+    formulario = {
+        **E["formulario"],
+        "recepcion": {**E["formulario"]["recepcion"], "tecnico_id": E["tecnico_id"]},
+    }
+    ajena = await rosa.post("/tecnico/confirmaciones", json={**formulario, "fotos": formulario["fotos"][:2]})
+    assert (
+        ajena.status_code == 409 and ajena.json()["error"]["codigo"] == "RESPONSABLE_DEBE_SER_QUIEN_REGISTRA"
+    )
     ajeno = await rosa.get(f"/tecnico/tickets/{E['codigo']}")
     assert ajeno.status_code == 403
     assert (await rosa.get("/admin/dashboard")).status_code == 403
     assert (await E["tecnico"].get("/admin/tecnicos")).status_code == 403
+
+
+async def test_ingreso_presencial_sin_confirmacion_del_cliente(canales: dict[CanalNotificacion, Any]) -> None:
+    """v1.8: el cliente acepta los terminos en el local; el correo es solo una copia, sin enlace."""
+    tecnico: httpx.AsyncClient = E["tecnico"]
+    fotos = []
+    for _ in range(3):
+        r = await tecnico.post(
+            "/tecnico/archivos/temporales", files={"archivo": ("f.png", _foto(), "image/png")}
+        )
+        fotos.append(r.json()["clave"])
+    formulario = {
+        **E["formulario"],
+        "cliente": {
+            "nombre_completo": "Pedro Vera",
+            "telefono": "0987770011",
+            "correo": "pedro@correo.ec",
+            "identificacion": None,
+        },
+        "equipo": {**E["formulario"]["equipo"], "numero_serie": "PRES-0001"},
+        "fotos": [{"posicion": n, "clave": clave} for n, clave in enumerate(fotos, start=1)],
+    }
+    sin_aceptar = await tecnico.post(
+        "/tecnico/ingresos", json={"formulario": formulario, "acepta_terminos": False}
+    )
+    assert sin_aceptar.status_code == 422
+    assert sin_aceptar.json()["error"]["codigo"] == "TERMINOS_NO_ACEPTADOS"
+
+    correos = canales[CanalNotificacion.CORREO]
+    antes = len(correos.enviados)
+    r = await tecnico.post("/tecnico/ingresos", json={"formulario": formulario, "acepta_terminos": True})
+    assert r.status_code == 201, r.text
+    datos = r.json()
+    assert datos["correo"] == "pedro@correo.ec" and datos["envio_estado"] == "ENVIADO"
+    destino, copia = correos.enviados[antes]
+    assert destino == "pedro@correo.ec" and len(correos.enviados) == antes + 1
+    assert copia.asunto.startswith("Datos del ingreso de tu equipo")
+    assert (
+        copia.html
+        and "Aceptar ingreso del equipo" not in copia.html
+        and "confirmar-ingreso" not in copia.texto
+    )
+    assert "aceptaste en el local" in copia.html and "PRES-0001" in copia.html
+
+    detalle = await tecnico.get(f"/tecnico/tickets/{datos['codigo']}")
+    assert detalle.status_code == 200 and detalle.json()["estado"] == "RECIBIDO"

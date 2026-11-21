@@ -1,24 +1,21 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Camera, CheckCircle2, Clock, History, Mail, MailWarning, RefreshCw, Save, Trash2, Upload, UserCheck } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Camera, History, RefreshCw, Trash2, Upload, UserCheck } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Controller, useForm, type UseFormReturn } from "react-hook-form";
-import { useNavigate, useSearchParams } from "react-router";
+import { useNavigate } from "react-router";
 import { z } from "zod";
 
 import {
-  useAccionConfirmacion,
   useBuscarCliente,
   useBuscarSerial,
-  useConfirmacion,
-  useCrearConfirmacion,
   useDanios,
   useDisponibles,
-  useGuardarIngreso,
   useMarcas,
+  useRegistrarIngreso,
   useSubirTemporal,
   useTipos,
 } from "@/api/hooks";
-import type { Confirmacion, Formulario } from "@/api/tipos";
+import type { Formulario } from "@/api/tipos";
 import {
   Alerta,
   AreaTexto,
@@ -36,10 +33,12 @@ import {
   cx,
   useAvisos,
 } from "@/design-system";
-import { cuentaRegresiva, fecha, fechaHora } from "@/lib/formato";
+import { fecha } from "@/lib/formato";
 import { correo, identificacion, telefono } from "@/lib/validaciones";
 
+import { BarraGuardarIngreso, avisoCorreo } from "./BarraGuardarIngreso";
 import { CamaraFoto, camaraDisponible, usaCamaraNativa } from "./CamaraFoto";
+import { TecnicoResponsable } from "./TecnicoResponsable";
 
 const OTRA_MARCA = "otra";
 const OTRO_DANIO = "otro";
@@ -104,69 +103,34 @@ function aFormulario(d: Datos): Formulario {
   };
 }
 
-function deFormulario(f: Formulario): Datos {
-  return {
-    nombre: f.cliente.nombre_completo, telefono: f.cliente.telefono, correo: f.cliente.correo, identificacion: f.cliente.identificacion ?? "",
-    tipo: String(f.equipo.tipo_id), marca: f.equipo.marca_id ? String(f.equipo.marca_id) : OTRA_MARCA, marcaNueva: f.equipo.marca_nueva ?? "",
-    modelo: f.equipo.modelo ?? "", color: f.equipo.color ?? "", serial: f.equipo.numero_serie ?? "", sintomas: f.recepcion.sintomas,
-    condicion: f.recepcion.condicion ?? "", accesorios: f.recepcion.accesorios ?? "", tecnico: String(f.recepcion.tecnico_id),
-    danio: f.recepcion.danio_id ? String(f.recepcion.danio_id) : f.recepcion.danio_otro ? OTRO_DANIO : "",
-    danioOtro: f.recepcion.danio_otro ?? "",
-    fotos: f.fotos.map((x) => ({ posicion: x.posicion, clave: x.clave, vista: "" })),
-  };
-}
-
 export default function NuevoIngreso() {
-  const [parametros, setParametros] = useSearchParams();
   const navegar = useNavigate();
-  const idInicial = parametros.get("confirmacion");
-  const [confirmacionId, setConfirmacionId] = useState<number | null>(idInicial ? Number(idInicial) : null);
+  const avisos = useAvisos();
   const [descartar, setDescartar] = useState(false);
   const formulario = useForm<Datos>({ resolver: zodResolver(esquema), mode: "onTouched", defaultValues: VACIO });
-  const confirmacion = useConfirmacion(confirmacionId);
-  const crear = useCrearConfirmacion();
-  const guardar = useGuardarIngreso();
-  const restaurado = useRef(false);
+  const registrar = useRegistrarIngreso();
 
-  const c = confirmacion.data;
-  const bloqueado = Boolean(c && (c.estado === "PENDIENTE" || c.estado === "ACEPTADA"));
-
-  // La confirmacion pendiente sobrevive a recargar: se recupera del servidor
-  useEffect(() => {
-    if (c && !restaurado.current) {
-      restaurado.current = true;
-      formulario.reset(deFormulario(c.formulario));
-    }
-  }, [c, formulario]);
-
-  useEffect(() => {
-    if (confirmacionId) setParametros({ confirmacion: String(confirmacionId) }, { replace: true });
-  }, [confirmacionId, setParametros]);
-
-  const confirmarCliente = formulario.handleSubmit((datos) =>
-    crear.mutate(aFormulario(datos), {
-      onSuccess: (nueva) => {
-        restaurado.current = true;
-        setConfirmacionId(nueva.id);
+  // v1.8: el cliente acepta los terminos en el local; el ingreso se guarda de una vez y le llega una copia por correo
+  const guardar = formulario.handleSubmit((datos) =>
+    registrar.mutate(aFormulario(datos), {
+      onSuccess: (salida) => {
+        const aviso = avisoCorreo(salida);
+        avisos.mostrar(aviso.texto, aviso.tono);
+        navegar(`/tecnico/ingreso-creado/${salida.codigo}`, { replace: true });
       },
     }),
   );
-
-  const liberar = () => {
-    setConfirmacionId(null);
-    setParametros({}, { replace: true });
-  };
 
   return (
     <>
       <EncabezadoPagina
         migas="Panel de control / Nuevo ingreso"
         titulo="Nuevo ingreso"
-        descripcion="Registra el equipo y envía la copia al cliente para que autorice el ingreso."
+        descripcion="Registra el equipo; el cliente recibe por correo una copia de los datos y de los términos."
         accion={<Insignia tono="neutro">Estado inicial: Recibido</Insignia>}
       />
-      <form onSubmit={(e) => e.preventDefault()} noValidate className="pb-40">
-        <fieldset disabled={bloqueado} className="grid gap-4 xl:grid-cols-2">
+      <form onSubmit={(e) => e.preventDefault()} noValidate className="pb-48">
+        <fieldset disabled={registrar.isPending} className="grid gap-4 xl:grid-cols-2">
           <legend className="sr-only">Datos del ingreso</legend>
           <SeccionCliente f={formulario} />
           <SeccionEquipo f={formulario} />
@@ -176,28 +140,12 @@ export default function NuevoIngreso() {
       </form>
 
       <div className="fixed inset-x-0 bottom-0 z-20 border-t border-borde bg-superficie/95 backdrop-blur lg:left-64">
-        <div className="mx-auto flex max-w-[1400px] flex-col gap-3 px-4 py-3 sm:px-6">
-          {c && <TarjetaConfirmacion c={c} alLiberar={liberar} />}
-          {crear.error && <Alerta tono="peligro">{crear.error.message}</Alerta>}
-          {guardar.error && <Alerta tono="peligro">{guardar.error.message}</Alerta>}
-          {/* Celular: "Guardar ingreso" a todo el ancho debajo de los otros dos, en vez de quedar suelto en una segunda fila */}
-          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:justify-end">
-            <Boton variante="secundario" className={bloqueado ? "col-span-2" : undefined} onClick={() => (formulario.formState.isDirty || c ? setDescartar(true) : navegar("/tecnico"))}>
-              Cancelar
-            </Boton>
-            {!bloqueado && (
-              <Boton variante="secundario" icono={Mail} cargando={crear.isPending} aria-label="Confirmar por el cliente" onClick={() => void confirmarCliente()}>
-                <span className="sm:hidden">Confirmar</span>
-                <span className="hidden sm:inline">Confirmar por el cliente</span>
-              </Boton>
-            )}
-            <BotonGuardar
-              habilitado={c?.estado === "ACEPTADA"}
-              cargando={guardar.isPending}
-              alGuardar={() => c && guardar.mutate(c.id, { onSuccess: ({ codigo }) => navegar(`/tecnico/ingreso-creado/${codigo}`, { replace: true }) })}
-            />
-          </div>
-        </div>
+        <BarraGuardarIngreso
+          cargando={registrar.isPending}
+          error={registrar.error?.message}
+          alCancelar={() => (formulario.formState.isDirty ? setDescartar(true) : navegar("/tecnico"))}
+          alGuardar={() => void guardar()}
+        />
       </div>
 
       <DialogoConfirmar
@@ -209,21 +157,9 @@ export default function NuevoIngreso() {
         textoCancelar="Seguir editando"
         peligro
       >
-        Se perderán los datos escritos. Si enviaste la confirmación, el enlace seguirá vigente hasta que lo anules.
+        Se perderán los datos escritos.
       </DialogoConfirmar>
     </>
-  );
-}
-
-function BotonGuardar({ habilitado, cargando, alGuardar }: { habilitado: boolean; cargando: boolean; alGuardar: () => void }) {
-  const ref = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (habilitado) ref.current?.focus();
-  }, [habilitado]);
-  return (
-    <Boton ref={ref} icono={Save} className="col-span-2" disabled={!habilitado} cargando={cargando} onClick={alGuardar} title={habilitado ? undefined : "Se activa cuando el cliente acepte el ingreso"}>
-      Guardar ingreso
-    </Boton>
   );
 }
 
@@ -251,7 +187,7 @@ function SeccionCliente({ f }: SeccionProps) {
         <Campo etiqueta="Cédula o RUC" opcional error={errors.identificacion?.message}>
           <Entrada inputMode="numeric" maxLength={13} {...f.register("identificacion", { setValueAs: (v: string) => v.replace(/\D/g, "") })} />
         </Campo>
-        <Campo etiqueta="Correo" ayuda="Aquí recibirá la confirmación del ingreso" error={errors.correo?.message} className="sm:col-span-2">
+        <Campo etiqueta="Correo" ayuda="Aquí recibirá la copia del ingreso" error={errors.correo?.message} className="sm:col-span-2">
           <Entrada type="email" autoComplete="off" {...f.register("correo")} />
         </Campo>
       </div>
@@ -390,10 +326,8 @@ function SeccionRecepcion({ f }: SeccionProps) {
   const disponibles = useDisponibles(tipo ? Number(tipo) : undefined);
   const danios = useDanios(tipo ? Number(tipo) : undefined);
   const danio = f.watch("danio");
-  useEffect(() => {
-    const yo = disponibles.data?.find((d) => d.es_usted);
-    if (yo && !f.getValues("tecnico")) f.setValue("tecnico", String(yo.id));
-  }, [disponibles.data, f]);
+  const tecnico = f.watch("tecnico");
+  const cambiarTecnico = useCallback((valor: string) => f.setValue("tecnico", valor, { shouldValidate: valor !== "" }), [f]);
   return (
     <Panel titulo={<><Numero n={3} />Recepción</>} subtitulo="Condiciones y técnico responsable">
       <div className="grid gap-4">
@@ -431,18 +365,7 @@ function SeccionRecepcion({ f }: SeccionProps) {
             <AreaTexto rows={2} placeholder="Cargador, cables, funda" {...f.register("accesorios")} />
           </Campo>
         </div>
-        <Campo etiqueta="Técnico responsable" error={errors.tecnico?.message} ayuda={!tipo ? "Elige primero el tipo de equipo" : undefined}>
-          <Selector disabled={!tipo} {...f.register("tecnico")}>
-            <option value="">{tipo ? "Elige un técnico" : "Elige primero el tipo de equipo"}</option>
-            {disponibles.data?.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.nombre}
-                {d.es_usted ? " (tú)" : ""} · {d.tickets_activos} activos
-              </option>
-            ))}
-          </Selector>
-        </Campo>
-        {tipo && disponibles.data?.length === 0 && <Alerta tono="advertencia">No hay técnicos activos con esa especialidad.</Alerta>}
+        <TecnicoResponsable tipoElegido={Boolean(tipo)} disponibles={disponibles.data} valor={tecnico} alCambiar={cambiarTecnico} error={errors.tecnico?.message} />
       </div>
     </Panel>
   );
@@ -567,90 +490,5 @@ function SeccionFotos({ f }: SeccionProps) {
         }}
       />
     </Panel>
-  );
-}
-
-function TarjetaConfirmacion({ c, alLiberar }: { c: Confirmacion; alLiberar: () => void }) {
-  const accion = useAccionConfirmacion();
-  const avisos = useAvisos();
-  const [ahora, setAhora] = useState(Date.now());
-  useEffect(() => {
-    if (c.estado !== "PENDIENTE") return;
-    const id = window.setInterval(() => setAhora(Date.now()), 1000);
-    return () => window.clearInterval(id);
-  }, [c.estado]);
-  const ejecutar = (tipo: "reenviar" | "anular", despues?: () => void) =>
-    accion.mutate({ id: c.id, accion: tipo }, { onSuccess: () => (tipo === "reenviar" ? avisos.mostrar("Enviamos el correo de nuevo") : undefined, despues?.()), onError: (e) => avisos.mostrar(e.message, "peligro") });
-  const restante = (new Date(c.fecha_expiracion).getTime() - ahora) / 1000;
-
-  if (c.envio_estado === "FALLIDO" && c.estado === "PENDIENTE") {
-    return (
-      <Alerta
-        tono="peligro"
-        icono={MailWarning}
-        titulo={`No pudimos enviar el correo a ${c.correo}`}
-        accion={
-          <>
-            <Boton variante="secundario" tamano="sm" icono={RefreshCw} cargando={accion.isPending} onClick={() => ejecutar("reenviar")}>
-              Reintentar
-            </Boton>
-            <Boton variante="secundario" tamano="sm" onClick={() => ejecutar("anular", alLiberar)}>
-              Editar datos
-            </Boton>
-          </>
-        }
-      >
-        Revisa que el correo esté bien escrito.
-      </Alerta>
-    );
-  }
-  if (c.estado === "PENDIENTE") {
-    return (
-      <Alerta
-        tono="info"
-        icono={Clock}
-        titulo="Esperando la aceptación del cliente"
-        accion={
-          <>
-            <Boton variante="secundario" tamano="sm" icono={Mail} cargando={accion.isPending} onClick={() => ejecutar("reenviar")}>
-              Reenviar correo
-            </Boton>
-            <Boton variante="secundario" tamano="sm" onClick={() => ejecutar("anular", alLiberar)}>
-              Editar datos
-            </Boton>
-            <Boton variante="texto" tamano="sm" onClick={() => ejecutar("anular", alLiberar)}>
-              Anular
-            </Boton>
-          </>
-        }
-      >
-        Enviamos el formulario y los términos a {c.correo}. El enlace vence en <span className="font-semibold tabular">{cuentaRegresiva(restante)}</span>.
-      </Alerta>
-    );
-  }
-  if (c.estado === "ACEPTADA") {
-    return (
-      <Alerta tono="exito" icono={CheckCircle2} titulo="Ingreso autorizado">
-        El cliente aceptó el ingreso el {fechaHora(c.fecha_aceptacion)}. Ya puedes guardar.
-      </Alerta>
-    );
-  }
-  return (
-    <Alerta
-      tono="advertencia"
-      titulo={c.estado === "EXPIRADA" ? "Expirada" : "Confirmación anulada"}
-      accion={
-        <>
-          <Boton variante="secundario" tamano="sm" icono={Mail} cargando={accion.isPending} onClick={() => ejecutar("reenviar")}>
-            Enviar de nuevo
-          </Boton>
-          <Boton variante="texto" tamano="sm" onClick={alLiberar}>
-            Editar datos
-          </Boton>
-        </>
-      }
-    >
-      {c.estado === "EXPIRADA" ? "El enlace venció sin respuesta del cliente." : "El enlace ya no es válido."}
-    </Alerta>
   );
 }

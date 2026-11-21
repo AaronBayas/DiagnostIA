@@ -226,6 +226,20 @@ class TestPlantillas:
         assert "https://taller.ec/confirmar-ingreso/tok" in m.texto
         assert m.html and "&lt;b&gt;Termino&lt;/b&gt;" in m.html
 
+    def test_copia_del_ingreso_presencial_sin_boton_y_con_terminos_aceptados_en_el_local(self) -> None:
+        c = self._contexto()
+        c.token, c.fecha_expiracion = "", ""
+        m = construir_mensaje(TipoNotificacionCliente.CONFIRMACION_INGRESO, CanalNotificacion.CORREO, c)
+        assert m.html and "Aceptar ingreso del equipo" not in m.html and "confirmar-ingreso" not in m.html
+        assert "/confirmar-ingreso" not in m.texto and "vence" not in m.texto
+        assert (
+            "Registramos el ingreso de tu equipo" in m.html
+            and "Registramos el ingreso de tu equipo" in m.texto
+        )
+        assert "Estos son los términos y condiciones que aceptaste en el local" in m.html
+        assert "&lt;b&gt;Termino&lt;/b&gt;" in m.html
+        assert m.asunto == "Datos del ingreso de tu equipo en DiagnostIA"
+
     def test_finalizacion_y_cambio_estado(self) -> None:
         c = self._contexto()
         listo = construir_mensaje(TipoNotificacionCliente.AVISO_FINALIZACION, CanalNotificacion.WHATSAPP, c)
