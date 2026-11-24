@@ -1,11 +1,11 @@
 /** Rendimiento de tecnicos en el dashboard del administrador: asignados, finalizados y atrasados por periodo. */
 
 import { AlertTriangle, Check, ChevronDown, ChevronLeft, ChevronRight, ClipboardList } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 
 import { useRendimiento } from "@/api/hooks";
 import type { FilaRendimiento, PeriodoRendimiento, Rendimiento } from "@/api/tipos";
-import { Avatar, EstadoError, EstadoVacio, Esqueleto, Insignia, Panel, Tabla, cx } from "@/design-system";
+import { AreaDesplazable, Avatar, EstadoError, EstadoVacio, Esqueleto, Insignia, Panel, Tabla, cx } from "@/design-system";
 import { fecha } from "@/lib/formato";
 
 const PERIODOS: { id: PeriodoRendimiento; texto: string }[] = [
@@ -19,6 +19,9 @@ const SERIES = [
   { clave: "finalizados", texto: "Finalizados", barra: "bg-listo" },
   { clave: "atrasados", texto: "Atrasados", barra: "bg-reparacion" },
 ] as const;
+
+/** Tecnicos que se ven a la vez en la grafica y en la tabla; con mas, se desplazan. */
+export const TECNICOS_VISIBLES = 4;
 
 const NOMBRE_MES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
 
@@ -235,25 +238,36 @@ function Contenido({ datos }: { datos: Rendimiento }) {
               </span>
             ))}
           </div>
-          <ul aria-label="Gráfica de rendimiento por técnico" className="flex flex-col gap-4">
-            {datos.filas.map((f) => (
-              <BarrasTecnico key={f.id} fila={f} maximo={maximo} />
-            ))}
-          </ul>
+          <div>
+            <AreaDesplazable
+              etiqueta="Técnicos de la gráfica, desplazable"
+              cantidad={datos.filas.length}
+              visibles={TECNICOS_VISIBLES}
+              aviso={`${datos.filas.length} técnicos · desliza la gráfica para ver los demás`}
+            >
+              <ul aria-label="Gráfica de rendimiento por técnico" className="flex flex-col gap-4">
+                {datos.filas.map((f) => (
+                  <BarrasTecnico key={f.id} fila={f} maximo={maximo} />
+                ))}
+              </ul>
+            </AreaDesplazable>
+          </div>
         </>
       )}
 
-      <div className="hidden md:block">
+      <div>
         <Tabla
           filas={datos.filas}
           clave={(f) => f.id}
+          desplazar={{ visibles: TECNICOS_VISIBLES, nombre: "técnicos" }}
+          tarjeta={(f) => <TarjetaTecnico fila={f} />}
           columnas={[
-            { id: "tecnico", titulo: "Técnico", celda: (f) => f.nombre },
-            { id: "asignados", titulo: "Asignados", derecha: true, celda: (f) => f.asignados },
-            { id: "finalizados", titulo: "Finalizados", derecha: true, celda: (f) => f.finalizados },
-            { id: "activos", titulo: "Activos ahora", derecha: true, celda: (f) => f.activos },
-            { id: "atrasados", titulo: "Atrasados", derecha: true, celda: (f) => <Atrasados valor={f.atrasados} /> },
-            { id: "cancelados", titulo: "Cancelados", derecha: true, celda: (f) => f.cancelados },
+            { id: "tecnico", titulo: "Técnico", className: CELDA, celda: (f) => f.nombre },
+            { id: "asignados", titulo: "Asignados", className: CELDA, derecha: true, celda: (f) => f.asignados },
+            { id: "finalizados", titulo: "Finalizados", className: CELDA, derecha: true, celda: (f) => f.finalizados },
+            { id: "activos", titulo: "Activos ahora", className: CELDA, derecha: true, celda: (f) => f.activos },
+            { id: "atrasados", titulo: "Atrasados", className: CELDA, derecha: true, celda: (f) => <Atrasados valor={f.atrasados} /> },
+            { id: "cancelados", titulo: "Cancelados", className: CELDA, derecha: true, celda: (f) => f.cancelados },
           ]}
         />
       </div>
@@ -270,15 +284,45 @@ function Atrasados({ valor }: { valor: number }) {
   );
 }
 
+/** Menos margen entre columnas en tableta: con la barra lateral las seis columnas quedan justas. */
+const CELDA = "px-2! xl:px-4!";
+
+/** Cifras de un tecnico en celular, donde las seis columnas de la tabla no caben. */
+function TarjetaTecnico({ fila }: { fila: FilaRendimiento }) {
+  const cifras: { etiqueta: string; valor: ReactNode }[] = [
+    { etiqueta: "Asignados", valor: fila.asignados },
+    { etiqueta: "Finalizados", valor: fila.finalizados },
+    { etiqueta: "Activos", valor: fila.activos },
+    { etiqueta: "Atrasados", valor: fila.atrasados },
+    { etiqueta: "Cancelados", valor: fila.cancelados },
+  ];
+  return (
+    <>
+      <p className="font-medium break-words text-titulo">{fila.nombre}</p>
+      <dl className="mt-2 grid grid-cols-3 gap-x-1 gap-y-1.5 min-[480px]:grid-cols-5">
+        {cifras.map((c) => (
+          <div key={c.etiqueta} className="flex min-w-0 flex-col justify-between">
+            <dt className="text-xs [overflow-wrap:anywhere] text-suave">{c.etiqueta}</dt>
+            <dd className={cx("text-base font-semibold tabular", c.etiqueta === "Atrasados" && fila.atrasados > 0 ? "flex items-center gap-1 text-peligro" : "text-titulo")}>
+              {c.etiqueta === "Atrasados" && fila.atrasados > 0 && <AlertTriangle size={14} aria-hidden />}
+              {c.valor}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </>
+  );
+}
+
 function BarrasTecnico({ fila, maximo }: { fila: FilaRendimiento; maximo: number }) {
   const detalle = `${fila.nombre}: ${fila.asignados} asignados, ${fila.finalizados} finalizados, ${fila.atrasados} atrasados`;
   return (
-    <li className="grid grid-cols-1 items-center gap-2 sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)] sm:gap-4" title={detalle}>
+    <li data-fila className="grid grid-cols-1 items-center gap-2 sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)] sm:gap-4" title={detalle}>
       <span className="flex min-w-0 items-center gap-2.5">
         <Avatar nombre={fila.nombre} foto={fila.foto_url} tamano={32} />
         <span className="flex min-w-0 flex-col">
           <span className="truncate font-medium text-titulo">{fila.nombre}</span>
-          {/* Celular: no hay tabla; lo que la grafica no muestra va aqui en una linea */}
+          {/* Celular: lo que la grafica no muestra, en una linea (todas las cifras van en las tarjetas de abajo) */}
           <span className="text-xs text-suave md:hidden">
             {`${fila.activos} ${fila.activos === 1 ? "activo" : "activos"} · ${fila.cancelados} ${fila.cancelados === 1 ? "cancelado" : "cancelados"}`}
           </span>
