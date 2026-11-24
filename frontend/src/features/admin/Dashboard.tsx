@@ -8,6 +8,8 @@ import { Avatar, Cargando, EncabezadoPagina, EstadoError, EstadoVacio, Esqueleto
 import { COLOR_ESTADO, NOMBRE_ESTADO } from "@/lib/estados";
 import { duracion, fecha, fechaHora } from "@/lib/formato";
 
+import { RendimientoTecnicos } from "./RendimientoTecnicos";
+
 function variacion(valor: number, sufijo: string): string {
   if (valor === 0) return `Sin cambios ${sufijo}`;
   return `${valor > 0 ? "+" : ""}${valor} ${sufijo}`;
@@ -46,7 +48,7 @@ function Contenido({ d }: { d: DashboardAdmin }) {
   const i = d.indicadores;
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid gap-3 md:grid-cols-3 md:gap-4">
         <Kpi etiqueta="Tickets activos" valor={i.activos} icono={Activity} detalle={variacion(i.variacion_semanal, "frente a la semana pasada")} />
         <Kpi etiqueta="Finalizados del mes" valor={i.finalizados_mes} icono={CheckCircle2} detalle={variacion(i.variacion_mes_anterior, "frente al mes anterior")} />
         <Kpi etiqueta="Cancelados del mes" valor={i.cancelados_mes} icono={XCircle} detalle={`${String(i.porcentaje_cancelados).replace(".", ",")} % de los ingresos del mes`} />
@@ -144,6 +146,8 @@ function Contenido({ d }: { d: DashboardAdmin }) {
           </div>
         </Panel>
       </div>
+
+      <RendimientoTecnicos />
 
       <DialogoTicketsTecnico tecnico={tecnico} alCerrar={() => setTecnico(null)} />
     </div>

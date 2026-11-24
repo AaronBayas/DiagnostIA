@@ -39,6 +39,34 @@ class TiempoEstado(Dto):
     segundos: float | None
 
 
+class OpcionTecnico(Dto):
+    id: int
+    nombre: str
+
+
+class RendimientoTecnico(Dto):
+    id: int
+    nombre: str
+    foto_url: str | None
+    asignados: int
+    finalizados: int
+    activos: int
+    atrasados: int
+    cancelados: int
+    porcentaje_a_tiempo: float | None
+    promedio_segundos: float | None
+
+
+class RendimientoSalida(Dto):
+    periodo: Literal["dia", "semana", "mes"]
+    desde: datetime
+    hasta: datetime
+    tecnicos_disponibles: list[OpcionTecnico]
+    total: RendimientoTecnico
+    variacion_asignados: int
+    filas: list[RendimientoTecnico]
+
+
 class DashboardAdminSalida(Dto):
     indicadores: Indicadores
     por_estado: list[ConteoEstado]

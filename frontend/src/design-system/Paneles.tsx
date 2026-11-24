@@ -33,15 +33,16 @@ export function Panel({ titulo, subtitulo, accion, children, className, cuerpoCl
 
 export function Kpi({ etiqueta, valor, detalle, icono: Icono }: { etiqueta: string; valor: ReactNode; detalle?: ReactNode; icono: LucideIcon }) {
   return (
-    <div className="rounded-panel border border-borde bg-superficie p-5 shadow-panel">
-      <div className="flex items-center justify-between">
-        <p className="eyebrow text-suave">{etiqueta}</p>
-        <span className="flex size-9 items-center justify-center rounded-boton bg-acento-suave text-acento-texto">
-          <Icono size={18} aria-hidden />
-        </span>
+    // Celular: fila compacta (icono, etiqueta y detalle, valor a la derecha). Desde md: tarjeta con el valor grande abajo.
+    <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 rounded-panel border border-borde bg-superficie px-4 py-3 shadow-panel md:grid-cols-[minmax(0,1fr)_auto] md:p-5">
+      <span className="flex size-9 items-center justify-center rounded-boton bg-acento-suave text-acento-texto md:col-start-2 md:row-start-1">
+        <Icono size={18} aria-hidden />
+      </span>
+      <div className="min-w-0 md:contents">
+        <p className="eyebrow text-suave md:col-start-1 md:row-start-1">{etiqueta}</p>
+        {detalle && <p className="mt-0.5 text-sm text-suave md:col-span-2 md:row-start-3 md:mt-1">{detalle}</p>}
       </div>
-      <p className="mt-3 text-kpi font-semibold text-titulo tabular">{valor}</p>
-      {detalle && <p className="mt-1 text-sm text-suave">{detalle}</p>}
+      <p className="text-h2 font-semibold text-titulo tabular md:col-span-2 md:row-start-2 md:mt-3 md:text-kpi">{valor}</p>
     </div>
   );
 }

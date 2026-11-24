@@ -4,12 +4,14 @@ Las pruebas se ejecutan en orden y comparten el estado en `E`.
 """
 
 import io
+from datetime import datetime, timedelta
 from typing import Any
 
 import httpx
 import pytest
 from PIL import Image
 
+from app.core.reloj import ZONA_LOCAL
 from app.domain.enums import CanalNotificacion
 
 pytestmark = pytest.mark.integracion
@@ -505,6 +507,31 @@ async def test_7_portal_bloquea_tras_cinco_fallos(crear_cliente: Any) -> None:
     assert quinto.status_code == 429
     correcto = await cliente.post("/publico/consultas", json={"codigo": E["codigo"], "ultimos4": "4567"})
     assert correcto.status_code == 429 and correcto.json()["error"]["segundos_restantes"] > 0
+
+
+async def test_rendimiento_del_mes(admin: httpx.AsyncClient) -> None:
+    respuesta = await admin.get("/admin/rendimiento", params={"periodo": "mes"})
+    assert respuesta.status_code == 200, respuesta.text
+    datos = respuesta.json()
+    assert datos["periodo"] == "mes"
+    assert {t["id"] for t in datos["tecnicos_disponibles"]} >= {E["tecnico_id"], E["otro_id"]}
+    fila = next(f for f in datos["filas"] if f["id"] == E["tecnico_id"])
+    assert fila["finalizados"] >= 1 and fila["asignados"] >= 1
+    assert fila["porcentaje_a_tiempo"] is not None and fila["promedio_segundos"] is not None
+    assert datos["total"]["asignados"] == sum(f["asignados"] for f in datos["filas"])
+    solo = (
+        await admin.get("/admin/rendimiento", params={"periodo": "mes", "tecnico_id": E["tecnico_id"]})
+    ).json()
+    assert [f["id"] for f in solo["filas"]] == [E["tecnico_id"]]
+    assert solo["total"]["asignados"] == fila["asignados"]
+    assert (await E["tecnico"].get("/admin/rendimiento")).status_code == 403
+
+
+async def test_rendimiento_parametros_invalidos(admin: httpx.AsyncClient) -> None:
+    manana = (datetime.now(ZONA_LOCAL) + timedelta(days=1)).date().isoformat()
+    assert (await admin.get("/admin/rendimiento", params={"fecha": manana})).status_code == 422
+    assert (await admin.get("/admin/rendimiento", params={"periodo": "anio"})).status_code == 422
+    assert (await admin.get("/admin/rendimiento", params={"tecnico_id": 999999})).status_code == 404
 
 
 async def test_admin_supervisa_y_reasigna(admin: httpx.AsyncClient) -> None:
