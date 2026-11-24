@@ -98,6 +98,19 @@ class TicketCreadoSalida(Dto):
     codigo: str
 
 
+class IngresoPresencialEntrada(Dto):
+    """v1.8: el tecnico registra que el cliente acepto los terminos en el local."""
+
+    formulario: FormularioIngreso
+    acepta_terminos: bool
+
+
+class IngresoPresencialSalida(Dto):
+    codigo: str
+    correo: str
+    envio_estado: EstadoEnvio | None
+
+
 class ClienteEncontrado(Dto):
     id: int
     nombre_completo: str

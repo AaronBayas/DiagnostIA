@@ -197,7 +197,28 @@ class ConfirmacionIngreso(PlantillaCliente):
         "valores_negrita": True,
     }
 
+    # v1.8: el cliente acepta los terminos en el local y el correo es solo una copia, sin enlace (sin token)
+
+    @staticmethod
+    def _presencial(c: ContextoMensaje) -> bool:
+        return not c.token
+
+    def _copia(self, c: ContextoMensaje) -> str:
+        return (
+            f"Registramos el ingreso de tu equipo en {c.negocio}. Te enviamos una copia de los datos "
+            "del formulario de ingreso y de los términos y condiciones que aceptaste en el local."
+        )
+
+    def variables_html(self, c: ContextoMensaje, texto: str) -> dict[str, Any]:
+        variables = super().variables_html(c, texto)
+        if self._presencial(c):
+            variables["encabezado"] = ("¡Ingreso registrado!", "Esta es la copia de los datos de tu equipo.")
+            variables["terminos_aviso"] = "Estos son los términos y condiciones que aceptaste en el local."
+        return variables
+
     def cuerpo_html(self, c: ContextoMensaje) -> list[str]:
+        if self._presencial(c):
+            return [self._copia(c)]
         return [
             "Revisa los datos del ingreso de tu equipo y los términos y condiciones. "
             'Si todo está correcto, pulsa "Aceptar ingreso del equipo".',
@@ -205,9 +226,13 @@ class ConfirmacionIngreso(PlantillaCliente):
         ]
 
     def asunto(self, c: ContextoMensaje) -> str:
+        if self._presencial(c):
+            return f"Datos del ingreso de tu equipo en {c.negocio}"
         return f"Confirma el ingreso de tu equipo en {c.negocio}"
 
     def texto(self, c: ContextoMensaje) -> str:
+        if self._presencial(c):
+            return f"Hola {c.nombre}.\n\n{self._copia(c)}"
         return (
             f"Hola {c.nombre}.\n\nRevisa los datos del ingreso de tu equipo y los términos y condiciones. "
             f'Si todo está correcto, pulsa "Aceptar ingreso del equipo": {c.url_confirmacion}\n\n'
@@ -215,7 +240,7 @@ class ConfirmacionIngreso(PlantillaCliente):
         )
 
     def boton(self, c: ContextoMensaje) -> tuple[str, str] | None:
-        return ("Aceptar ingreso del equipo", c.url_confirmacion)
+        return None if self._presencial(c) else ("Aceptar ingreso del equipo", c.url_confirmacion)
 
     def terminos(self, c: ContextoMensaje) -> str | None:
         return c.terminos

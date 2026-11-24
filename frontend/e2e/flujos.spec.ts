@@ -2,7 +2,7 @@
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { ADMIN, FOTO, enlaceConfirmacion, ingresar, salir, sinViolaciones, unico } from "./apoyo";
+import { ADMIN, FOTO, copiaIngreso, ingresar, salir, sinViolaciones, unico } from "./apoyo";
 
 test.describe.configure({ mode: "serial" });
 
@@ -27,23 +27,19 @@ async function registrarIngreso(page: Page, serial: string): Promise<string> {
     await page.getByLabel(`Foto: ${zona}`).setInputFiles(FOTO);
     await expect(page.getByAltText(`Vista previa: ${zona}`)).toBeVisible();
   }
-  await page.getByRole("button", { name: "Confirmar por el cliente" }).click();
-  await expect(page.getByText("Esperando la aceptación del cliente")).toBeVisible();
-
-  const enlace = await enlaceConfirmacion(page.request, estado.correo);
-  const cliente = await (await page.context().browser()!.newContext()).newPage();
-  await cliente.goto(new URL(enlace, page.url()).toString());
-  await expect(cliente.getByRole("heading", { name: "Confirma el ingreso de tu equipo" })).toBeVisible();
-  await expect(cliente.getByRole("button", { name: "Aceptar ingreso del equipo" })).toBeDisabled();
-  await cliente.getByText("Leí y acepto los términos").click();
-  await cliente.getByRole("button", { name: "Aceptar ingreso del equipo" }).click();
-  await expect(cliente.getByText("Autorizaste el ingreso")).toBeVisible();
-  await cliente.close();
-
+  // v1.8: el cliente acepta los terminos en el local; sin la casilla no se guarda
+  await expect(page.getByRole("button", { name: /Confirmar por el cliente/ })).toHaveCount(0);
   const guardar = page.getByRole("button", { name: "Guardar ingreso" });
-  await expect(guardar).toBeEnabled({ timeout: 20_000 });
   await guardar.click();
+  await expect(page.getByText("Marca que el cliente aceptó los términos y condiciones en el local.")).toBeVisible();
+  await page.getByRole("checkbox", { name: /El cliente aceptó los términos y condiciones en el local/ }).check();
+  await guardar.click();
+  await expect(page.getByText(`Enviamos al correo del cliente (${estado.correo}) los datos registrados en el formulario.`)).toBeVisible();
   await expect(page.getByText("Ticket creado correctamente")).toBeVisible();
+
+  const copia = await copiaIngreso(page.request, estado.correo);
+  expect(copia).toContain("aceptaste en el local");
+  expect(copia).not.toContain("/confirmar-ingreso/");
   return (await page.locator(".codigo-grande").innerText()).trim();
 }
 

@@ -27,19 +27,18 @@ export async function salir(page: Page) {
   await expect(page).toHaveURL(/\/login/);
 }
 
-/** Busca en Mailpit el enlace de confirmacion mas reciente enviado a un correo. */
-export async function enlaceConfirmacion(request: APIRequestContext, correo: string): Promise<string> {
+/** v1.8: busca en Mailpit la copia del ingreso (sin enlace) enviada a un correo y devuelve su HTML. */
+export async function copiaIngreso(request: APIRequestContext, correo: string): Promise<string> {
   for (let intento = 0; intento < 30; intento++) {
-    const lista = await (await request.get(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:${correo} subject:"Confirma el ingreso"`)}&limit=1`)).json();
+    const lista = await (await request.get(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:${correo} subject:"Datos del ingreso"`)}&limit=1`)).json();
     const id = lista.messages?.[0]?.ID;
     if (id) {
       const mensaje = await (await request.get(`${MAILPIT}/api/v1/message/${id}`)).json();
-      const enlace = String(mensaje.Text).match(/https?:\/\/\S+\/confirmar-ingreso\/[\w-]+/);
-      if (enlace) return new URL(enlace[0]).pathname;
+      return `${String(mensaje.HTML)}\n${String(mensaje.Text)}`;
     }
     await new Promise((r) => setTimeout(r, 1000));
   }
-  throw new Error(`No llegó el correo de confirmación a ${correo}`);
+  throw new Error(`No llegó la copia del ingreso a ${correo}`);
 }
 
 export async function sinViolaciones(page: Page) {

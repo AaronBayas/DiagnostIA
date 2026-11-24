@@ -33,6 +33,7 @@ export type Historial = S["HistorialSalida"];
 export type DashboardAdmin = S["DashboardAdminSalida"];
 export type DashboardTecnico = S["DashboardTecnicoSalida"];
 export type Rendimiento = S["RendimientoSalida"];
+export type IngresoPresencial = S["IngresoPresencialSalida"];
 export type FilaRendimiento = S["RendimientoTecnico"];
 export type PeriodoRendimiento = Rendimiento["periodo"];
 export type Formulario = S["FormularioIngreso"];

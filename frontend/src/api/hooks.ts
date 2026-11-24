@@ -26,6 +26,7 @@ import type {
   Marca,
   NotificacionCliente,
   Orden,
+  IngresoPresencial,
   PaginaTickets,
   PeriodoRendimiento,
   Rendimiento,
@@ -472,6 +473,15 @@ export function useAccionConfirmacion() {
   return useMutation({
     mutationFn: ({ id, accion }: { id: number; accion: "reenviar" | "anular" }) => api.post<Confirmacion>(`/tecnico/confirmaciones/${id}/${accion}`),
     onSuccess: (c) => cliente.setQueryData(["confirmacion", c.id], c),
+  });
+}
+
+/** v1.8: guarda el ingreso de una vez (el cliente acepto los terminos en el local) y envia la copia por correo. */
+export function useRegistrarIngreso() {
+  const cliente = useQueryClient();
+  return useMutation({
+    mutationFn: (formulario: Formulario) => api.post<IngresoPresencial>("/tecnico/ingresos", { formulario, acepta_terminos: true }),
+    onSuccess: () => cliente.invalidateQueries({ queryKey: ["tecnico"] }),
   });
 }
 

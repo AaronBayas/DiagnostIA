@@ -42,6 +42,8 @@ from app.schemas.tickets import (
     FechasEstimadasEntrada,
     FormularioIngreso,
     HistorialSalida,
+    IngresoPresencialEntrada,
+    IngresoPresencialSalida,
     LineasEntrada,
     NotificacionClienteSalida,
     NuevaVersionEntrada,
@@ -143,6 +145,14 @@ async def reenviar_confirmacion(cin_id: int, actor: Tecnico, servicio: Ingreso) 
 @router.post("/confirmaciones/{cin_id}/anular", response_model=ConfirmacionSalida)
 async def anular_confirmacion(cin_id: int, actor: Tecnico, servicio: Ingreso) -> ConfirmacionSalida:
     return await servicio.anular(cin_id, actor)
+
+
+@router.post("/ingresos", response_model=IngresoPresencialSalida, status_code=201)
+async def registrar_ingreso(
+    entrada: IngresoPresencialEntrada, actor: Tecnico, servicio: Ingreso
+) -> IngresoPresencialSalida:
+    """v1.8: el cliente acepta los terminos en el local; se guarda el ticket y se envia la copia."""
+    return await servicio.registrar_presencial(entrada, actor)
 
 
 @router.post("/confirmaciones/{cin_id}/ticket", response_model=TicketCreadoSalida, status_code=201)

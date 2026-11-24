@@ -14,6 +14,7 @@
 | 1.5 | 2026-11-11 | Se incorporan dos cambios ya aplicados en `main` (commits `a154c0d` y `457022c`) y en Neon: almacenamiento de fotos y archivos en la base (migración `0005`, tabla `TRA_ARCHIVOS_ALMACENAMIENTO`, adaptador `AlmacenamientoBD`, variable `ALMACENAMIENTO_PROVEEDOR` y comando `subir-archivos-locales`) y rediseño de los correos al cliente (plantilla `correo_cliente.html` con imágenes embebidas por CID, encabezados contra spam y sin dirección, teléfono ni horario del taller). Modelo actual: 24 tablas y 241 columnas. Ese mismo día se corrigieron los pendientes de la revisión: fallos del almacenamiento registrados en el log, lecturas de disco sin bloquear la API, Ruff y mypy limpios, 6 pruebas de `AlmacenamientoBD` y "orden de trabajo" en lugar de "presupuesto" en el subtítulo del correo. |
 | 1.6 | 2026-11-17 | Se incorporan los cambios fusionados en `main` el 2026-11-12 (commits `dd7beed`, `5fc2b20`, `5c0785e`, `c72c2b1`, `24bfc44` y `225917b`): IA con prompt directo al técnico, de 5 a 9 pasos y espera de 45 s, y diagnóstico final solo con los pasos numerados; PDF de la orden de trabajo rediseñado; mensaje de retiro en el portal sin dirección, horario ni "Cómo llegar"; mensajes de WhatsApp sin enlaces, con plantillas renombradas y menos variables, y WhatsApp activo con Meta. Sin cambios en el modelo de datos (migración `0005`). |
 | 1.7 | 2026-11-18 | Auditoría del diseño adaptable (37 vistas en 7 anchos, de 320 a 1920 px) y sus correcciones: ninguna pantalla se desborda a lo ancho, líneas de la orden en tarjetas en celular, Kanban con columnas de ancho mínimo, etapas y pestañas legibles en celular, áreas táctiles más grandes y panel de notificaciones centrado en celular (sección 11.5). "Tomar foto" abre la cámara del dispositivo también en iPad y en teléfonos en modo escritorio, y en un PC sin HTTPS abre el selector del sistema. `cargar-demo` vuelve a funcionar con las 3 fotos obligatorias. Prueba E2E nueva `responsive.spec.ts`. Sin cambios en la API ni en el modelo de datos. |
+| 1.8 | 2026-11-20 | Rendimiento de técnicos en el dashboard del administrador (RF-41, HU-35, sección 10.4): tres cifras (asignados, finalizados y atrasados), gráfica de barras por técnico y tabla con activos y cancelados (en celular, sin tabla), con filtro por técnico (lista de solo clic) y por día, semana (lunes a domingo) o mes, en hora de Ecuador. Endpoint nuevo `GET /admin/rendimiento` (también devuelve % a tiempo y tiempo promedio de reparación, que la pantalla no muestra). Los indicadores del dashboard son filas compactas en celular. En el nuevo ingreso, el técnico responsable es quien registra si tiene la especialidad del equipo; solo si no la tiene elige a otro (HU-12 CA3, sección 10.5). El cliente acepta los términos **en el local**: se quita "Confirmar por el cliente", el técnico marca la casilla de aceptación y guarda de una vez (`POST /tecnico/ingresos`); el cliente recibe una copia del formulario y de los términos sin botón (CU-05, RN-08). Sin cambios en el modelo de datos. Diseño en `docs/superpowers/specs/2026-11-20-rendimiento-tecnicos-design.md`. |
 
 ---
 
@@ -66,7 +67,7 @@
 | Término | Significado |
 |:--|:--|
 | Ticket | Orden de servicio de un equipo ingresado. Tiene un código público de seguimiento. |
-| Confirmación de ingreso | Correo que recibe el cliente con la copia del formulario y los términos. Sin su aceptación, el ticket no se crea. |
+| Confirmación de ingreso | Aceptación de los términos por el cliente, sin la cual el ticket no se crea. Desde v1.8 es presencial: el técnico la marca al guardar y el cliente recibe por correo una copia del formulario y de los términos, sin botón. Hasta v1.7 el cliente aceptaba con un botón en el correo. |
 | Orden de trabajo (OT) | Presupuesto versionado que el cliente acepta o rechaza. Una versión enviada no se edita: se crea otra. |
 | Costo de revisión | Valor que paga el cliente si rechaza la orden ($10,00 por defecto, configurable). |
 | Diagnóstico IA | Sugerencia de GPT (`gpt-6.1-terra`) a partir del formulario y las fotos: diagnóstico general, evidencia por foto, causas probables, pasos de reparación detallados por fase y confianza orientativa. |
@@ -128,9 +129,9 @@ No se usan WebSockets.
 | RF-08 | Listar los 3 últimos tickets ingresados y abrir el detalle completo de cualquiera. | Adm | Alta |
 | RF-09 | Ver en la carga por técnico la foto, el nombre y el número de tickets activos de cada técnico, y abrir su listado de tickets. | Adm | Alta |
 | RF-10 | Consultar todos los tickets con búsqueda (código, cliente, equipo, serial) y filtros (estado, técnico, rango de fechas). | Adm | Alta |
-| RF-11 | Registrar un nuevo ingreso: cliente, equipo, recepción, técnico responsable (filtrado por especialidad) y las 3 fotos obligatorias (Vista general, Zona afectada y Otra zona afectada), cada una subida desde un archivo o tomada con la cámara. | Téc | Alta |
+| RF-11 | Registrar un nuevo ingreso: cliente, equipo, recepción, técnico responsable (quien registra si tiene la especialidad; si no, uno que la tenga) y las 3 fotos obligatorias (Vista general, Zona afectada y Otra zona afectada), cada una subida desde un archivo o tomada con la cámara. | Téc | Alta |
 | RF-12 | Avisar si el número de serie ya ingresó antes y permitir ver su historial. | Téc | Media |
-| RF-13 | Enviar al correo del cliente la copia del formulario y los términos con el botón "Aceptar ingreso del equipo"; el enlace vence a las 24 h (configurable). | Téc, Cli | Alta |
+| RF-13 | Registrar que el cliente aceptó los términos en el local y enviar a su correo una copia del formulario y de los términos, sin botón (v1.8). Hasta v1.7: copia con el botón "Aceptar ingreso del equipo" y enlace que vence a las 24 h. | Téc, Cli | Alta |
 | RF-14 | Habilitar "Guardar ingreso" solo cuando el cliente aceptó; al guardar, crear cliente, equipo, ticket, código y fotos en una transacción. | Téc | Alta |
 | RF-15 | Al guardar el ingreso, notificar al cliente por WhatsApp y correo con el código y el enlace de seguimiento. | Sistema | Alta |
 | RF-16 | Calcular fechas estimadas por etapa al crear el ticket y permitir que el técnico las edite. | Téc | Media |
@@ -158,6 +159,7 @@ No se usan WebSockets.
 | RF-38 | Enviar alertas de seguridad por correo al personal: inicio de sesión desde otro equipo o red, bloqueo de la cuenta por intentos fallidos y cambio de contraseña. | Sistema | Media |
 | RF-39 | Elegir el daño reportado al registrar el ingreso, de un catálogo filtrado por tipo de equipo, o escribirlo con "Otro daño". | Téc | Media |
 | RF-40 | Registrar en la orden de trabajo si se confirmó el daño reportado o se encontró otro, y mostrarlo al cliente en el portal, el correo y el PDF. | Téc, Cli | Media |
+| RF-41 | Ver el rendimiento de los técnicos (asignados, finalizados, atrasados, activos y cancelados) por día, semana o mes, de todos o de uno solo. | Adm | Media |
 
 ## 5. Requerimientos no funcionales
 
@@ -252,6 +254,11 @@ Formato: *Como [rol], quiero [acción] para [beneficio].* Cada historia incluye 
 - **HU-10. Carga por técnico.** Como administrador, quiero ver la foto, el nombre y los tickets activos de cada técnico y, al seleccionarlo, su listado de tickets.
   - CA1: Sin barra de progreso ni botón "Ver equipo".
   - CA2: Se listan todos los técnicos activos (con desplazamiento si son muchos).
+- **HU-35. Rendimiento de técnicos.** Como administrador, quiero comparar cuántos tickets recibe y termina cada técnico y quién se está atrasando, por día, semana o mes, para repartir mejor el trabajo.
+  - CA1: Con "Todos los técnicos" se ve una gráfica de barras por técnico (asignados, finalizados y atrasados) y una tabla con todas las cifras.
+  - CA2: Al elegir un técnico en la lista, las cifras, la gráfica y la tabla muestran solo sus datos.
+  - CA3: Las flechas cambian al período anterior o siguiente; no se puede pasar del período actual.
+  - CA4: Un ticket está atrasado si sigue abierto y ya pasó su fecha estimada de Listo.
 - **HU-11. Consultar tickets.** Como administrador, quiero buscar y filtrar todos los tickets para supervisar el trabajo.
 
 **Épica 4: Ingreso de equipos**
@@ -259,11 +266,12 @@ Formato: *Como [rol], quiero [acción] para [beneficio].* Cada historia incluye 
 - **HU-12. Registrar ingreso.** Como técnico, quiero registrar cliente, equipo, recepción y fotos para iniciar el servicio.
   - CA1: Teléfono de 10 dígitos que empieza en 09; correo obligatorio y válido; cédula de 10 dígitos o RUC de 13, opcional.
   - CA2: Al escribir una cédula o teléfono ya registrados, se ofrece autocompletar el cliente.
-  - CA3: "Técnico responsable" solo lista técnicos activos con la especialidad del tipo elegido; por defecto, yo mismo si tengo esa especialidad.
+  - CA3: Si tengo la especialidad del tipo elegido, "Técnico responsable" muestra solo mi nombre y no se puede cambiar (v1.8). Si no la tengo, se avisa "No tienes la especialidad de este tipo de equipo" y se elige entre los técnicos activos que sí la tienen.
   - CA4: La marca "Otra" abre el campo "Nueva marca", que se guarda en el catálogo al crear el ticket.
   - CA5: El daño reportado es obligatorio en una confirmación nueva (HU-33).
-- **HU-13. Confirmación del cliente.** Como técnico, quiero enviar la copia del formulario al correo del cliente para que autorice el ingreso y acepte los términos antes de guardar.
-  - CA1: "Confirmar por el cliente" se activa solo con el formulario válido.
+- **HU-13. Confirmación del cliente.** Como técnico, quiero registrar que el cliente aceptó los términos en el local y guardar el ingreso de una vez, para no depender de que el cliente tenga el celular a mano (v1.8). El cliente recibe por correo una copia del formulario y de los términos, sin botón.
+  - CA1 (v1.8): Una casilla obligatoria "El cliente aceptó los términos y condiciones en el local" habilita el guardado; al guardar aparece el aviso de que el correo se envió al cliente. Los CA siguientes describen el flujo anterior por enlace (hasta v1.7), que la API conserva pero la pantalla ya no usa.
+  - CA1 (hasta v1.7): "Confirmar por el cliente" se activa solo con el formulario válido.
   - CA2: Tras enviar, el formulario queda bloqueado. Si el técnico pulsa "Editar datos", la confirmación se anula y hay que enviarla otra vez.
   - CA3: Cuando el cliente acepta, el estado cambia solo (consulta cada 5 s) y se activa "Guardar ingreso".
   - CA4: Puedo reenviar el correo o anular la confirmación; un enlace vencido se muestra como "Expirada".
@@ -346,6 +354,7 @@ Formato: *Como [rol], quiero [acción] para [beneficio].* Cada historia incluye 
 | CU-15 | Avisar eventos de seguridad de la cuenta | Sistema | HU-32 |
 
 **CU-05. Registrar ingreso con confirmación del cliente**
+- **v1.8 (flujo vigente, aceptación presencial):** el técnico completa el formulario, marca "El cliente aceptó los términos y condiciones en el local" y pulsa "Guardar ingreso" (`POST /tecnico/ingresos`). En una transacción el sistema crea `TRA_CONFIRMACIONES_INGRESO` ya `ACEPTADA` (fecha de aceptación = ahora, sin IP; `USR_ID` = técnico que la marcó; versión de términos vigente), ejecuta los pasos 8 a 10 de abajo y envía al cliente el correo `CONFIRMACION_INGRESO` como **copia**: "¡Ingreso registrado!", el texto "Registramos el ingreso de tu equipo en <negocio>. Te enviamos una copia de los datos del formulario de ingreso y de los términos y condiciones que aceptaste en el local.", las secciones del formulario y los términos con la nota "Estos son los términos y condiciones que aceptaste en el local.", sin botón ni enlace. Si falta la casilla: 422 `TERMINOS_NO_ACEPTADOS`. El flujo por enlace de abajo (hasta v1.7) sigue en la API.
 - **Precondición:** técnico autenticado y activo; términos vigentes cargados.
 - **Flujo principal:**
   1. El técnico abre "Nuevo ingreso" y completa cliente, equipo, recepción (con el daño reportado), técnico responsable y fotos.
@@ -1492,7 +1501,7 @@ No tiene llaves foráneas: las tablas que usan un archivo guardan su clave en te
 | RN-05 | Un técnico tiene al menos una especialidad activa; un administrador ninguna. |
 | RN-06 | El responsable de un ticket es un técnico activo con la especialidad del tipo de equipo (trigger DG002). |
 | RN-07 | Código de seguimiento: 6 caracteres del alfabeto `ABCDEFGHJKLMNPQRSTUVWXYZ23456789` (sin 0, O, 1, I), único; se reintenta si choca. |
-| RN-08 | El ticket solo se crea desde una confirmación `ACEPTADA` y vigente; el enlace es de un solo uso y vence a las `CFG_HORAS_EXPIRACION_CIN` horas. Un trabajador marca `EXPIRADA` las vencidas cada 5 min. |
+| RN-08 | El ticket solo se crea desde una confirmación `ACEPTADA`. Desde v1.8 la aceptación es presencial: el técnico la marca al guardar y la confirmación nace `ACEPTADA` (sin IP). En el flujo por enlace (hasta v1.7), el enlace es de un solo uso y vence a las `CFG_HORAS_EXPIRACION_CIN` horas; un trabajador marca `EXPIRADA` las vencidas cada 5 min. |
 | RN-09 | Cliente existente: se reutiliza por cédula o RUC; si no hay, por teléfono + correo. Los datos nuevos del formulario actualizan los del cliente. |
 | RN-10 | Equipo existente: se reutiliza por número de serie (único). Sin serial, se crea uno nuevo. |
 | RN-11 | Fotos: 3 obligatorias por ticket, desde ángulos distintos, en las zonas Vista general, Zona afectada y Otra zona afectada (posiciones 1, 2 y 3). Los tickets anteriores a la v1.3 pueden tener de 1 a 3 y conservan el nombre de zona con que se guardaron ("Número de serie"); JPG, PNG o WEBP; máximo 8 MB; se comprimen a un lado máximo de 1920 px. |
@@ -1603,7 +1612,7 @@ La raíz `/` redirige según la sesión: administrador → `/admin`; técnico �
 
 **Dashboard (`/admin`):**
 1. Encabezado "Dashboard" con la descripción "Resumen operativo del taller al <fecha de hoy>".
-2. Tres indicadores: **Tickets activos** (con variación semanal), **Finalizados del mes** (con variación frente al mes anterior) y **Cancelados del mes** (con porcentaje del total).
+2. Tres indicadores: **Tickets activos** (con variación semanal), **Finalizados del mes** (con variación frente al mes anterior) y **Cancelados del mes** (con porcentaje del total). En celular (menos de 768 px) cada indicador es una fila compacta: ícono a la izquierda, etiqueta y detalle al centro y el valor a la derecha (v1.8).
 3. **Tickets por estado:** barras horizontales con el color de cada estado y su número.
    - **"Ver tickets"** → `/admin/tickets`.
    - Cada barra es pulsable → `/admin/tickets?estado=<estado>`.
@@ -1614,6 +1623,13 @@ La raíz `/` redirige según la sesión: administrador → `/admin`; técnico �
 5. **Tiempo promedio por estado** (28 días): Diagnóstico, En reparación y Pruebas, con barra relativa y valor ("8 h", "1,8 días").
 6. **Últimos tickets:** exactamente los 3 últimos por fecha de ingreso, con código, equipo, cliente, estado y fecha.
    - Clic → `/admin/tickets/:codigo`.
+7. **Rendimiento de técnicos** (v1.8, RF-41):
+   - **Filtros** (en una fila; en celular, uno debajo de otro a todo el ancho): lista desplegable de solo clic **"Técnico"** (no se escribe; cada clic la abre o la cierra, Escape o clic fuera la cierran; lista de 240 px como máximo) con "Todos los técnicos" y cada técnico activo; **Día | Semana | Mes** (por defecto Semana); flechas ‹ › con el período ("16 – 22 nov 2026", "20 nov 2026", "Noviembre 2026"). La flecha › se deshabilita en el período actual.
+   - **Tres cifras** en una fila (en celular, compactas y sin la línea de detalle): Asignados (con la variación frente al período anterior), Finalizados (% de los asignados) y Atrasados. La pantalla no muestra el % a tiempo ni el tiempo promedio de reparación, aunque la API los sigue devolviendo.
+   - **Gráfica:** por técnico, avatar y nombre con tres barras horizontales (Asignados azul `diagnostico`, Finalizados verde `listo`, Atrasados ámbar `reparacion` con ícono de alerta), el número al final de cada barra y leyenda arriba.
+   - **Tabla:** Técnico, Asignados, Finalizados, Activos ahora, Atrasados y Cancelados. En celular (menos de 768 px) no hay tabla: la gráfica ya muestra asignados, finalizados y atrasados, y bajo el nombre de cada técnico va una línea pequeña "N activos · N cancelados".
+   - **Reglas** (hora de Ecuador): asignados = tickets creados en el período; finalizados = llegaron a Listo en el período; a tiempo = de esos, los que llegaron a Listo en su fecha estimada o antes; tiempo promedio = de la creación a Listo; cancelados = pasaron a Cancelado en el período; activos y atrasados son la situación de hoy (atrasado = abierto con la fecha estimada de Listo vencida). Cada ticket cuenta para su técnico actual (si se reasignó, para el nuevo). Los técnicos inactivos o eliminados no aparecen.
+   - Vacío (sin asignados, finalizados ni atrasados): "Sin tickets en este período".
 
 **Tickets (`/admin/tickets`):**
 - **Filtros:**
@@ -1713,7 +1729,7 @@ La raíz `/` redirige según la sesión: administrador → `/admin`; técnico �
    - Daño reportado, obligatorio: lista del catálogo según el tipo de equipo, con la ayuda "Si no está en la lista, elige 'Otro daño' y escríbelo". "Otro daño…" abre el campo "Describe el daño".
    - Síntomas reportados, obligatorio, mínimo 10 caracteres.
    - Estado físico y Accesorios.
-   - Técnico responsable: obligatorio. Solo técnicos activos con la especialidad del tipo y su carga ("Mateo Ruiz · 3 activos"). Si no se eligió tipo, aparece desactivado con "Elige primero el tipo de equipo".
+   - Técnico responsable: obligatorio. Si quien registra tiene la especialidad del tipo, es un campo de solo lectura con su nombre y su carga ("Mateo Ruiz (tú) · 3 activos"). Si no la tiene, la ayuda dice "No tienes la especialidad de este tipo de equipo. Elige a un técnico que sí la tenga." y se elige de la lista de técnicos activos con esa especialidad. Si no se eligió tipo, aparece desactivado con "Elige primero el tipo de equipo". La API rechaza con 409 `RESPONSABLE_DEBE_SER_QUIEN_REGISTRA` un ingreso cuyo responsable es otro técnico cuando quien registra tiene la especialidad (v1.8).
 4. **Fotos del daño** ("3 fotos obligatorias, desde ángulos distintos"): tres casillas (Vista general, Zona afectada, Otra zona afectada), cada una con **"Subir archivo"** (galería o explorador) y **"Tomar foto"**. En celulares abre la cámara nativa; en PC abre una ventana con la cámara web en vivo y "Capturar". La cámara solo funciona en `localhost` o con HTTPS.
    - **"Subir archivo"** usa un selector sin `capture`, para poder elegir de la galería. **"Tomar foto"** abre la cámara del dispositivo:
      - **Celular o tableta** (pantalla táctil, o un navegador de Android, iPhone o iPad aunque esté en "modo escritorio"; el iPad se presenta como Mac): `capture="environment"`, que abre la cámara trasera nativa y no exige HTTPS. En Android, Chrome abre la cámara directamente; en iPhone, Safari ofrece "Tomar foto" o la fototeca.
@@ -1723,14 +1739,14 @@ La raíz `/` redirige según la sesión: administrador → `/admin`; técnico �
    - Vista previa con **"Cambiar"** y **"Quitar"**.
    - Insignia "Estado inicial: Recibido".
 
-**Pie fijo de acciones:**
+**Pie fijo de acciones (v1.8, aceptación presencial):**
+- Casilla obligatoria **"El cliente aceptó los términos y condiciones en el local"** con la descripción "Al guardar, el cliente recibe una copia del ingreso y de los términos.". Sin marcarla, "Guardar ingreso" muestra "Marca que el cliente aceptó los términos y condiciones en el local." y no guarda.
 - **"Cancelar"**: si hay datos, pide confirmación ("¿Descartar el ingreso?") → `/tecnico`.
-- **"Confirmar por el cliente"** (secundario con ícono de sobre): activo solo con el formulario válido.
-  - Pulsado → `POST /tecnico/confirmaciones` → el formulario queda bloqueado y aparece la **tarjeta de confirmación** sobre el pie.
-- **"Guardar ingreso"** (principal): desactivado hasta que la confirmación esté `ACEPTADA`.
-  - Pulsado → `POST /tecnico/confirmaciones/:id/ticket` → `/tecnico/ingreso-creado/:codigo`.
+- **"Guardar ingreso"** (principal): siempre activo; valida el formulario.
+  - Pulsado → `POST /tecnico/ingresos` (`{formulario, acepta_terminos: true}`) → aviso "Ingreso guardado. Enviamos al correo del cliente (<correo>) los datos registrados en el formulario." (si el correo falla: "Ingreso guardado, pero no pudimos enviar el correo a <correo>. Revisa el correo del cliente.") → `/tecnico/ingreso-creado/:codigo`.
+- Ya no existe "Confirmar por el cliente" ni la tarjeta de confirmación.
 
-**Tarjeta de confirmación** (consulta cada 5 s):
+**Tarjeta de confirmación** (hasta v1.7; ya no se usa en la pantalla, el flujo por enlace sigue disponible en la API):
 - **Pendiente:**
   - Ícono de sobre y "Esperando la aceptación del cliente".
   - "Enviamos el formulario y los términos a <correo>. El enlace vence en 23:41:10".
@@ -1884,7 +1900,7 @@ Las 7 pestañas, con la pestaña en la URL:
 - Texto: "Registramos el rechazo de la orden de trabajo (versión N) el <fecha>. No se hará ningún trabajo adicional. El costo de revisión es $10,00. Te contactaremos para coordinar el pago y la devolución de tu equipo".
 - Línea de tiempo terminada en Cancelado (en rojo), historial de órdenes, **"Contactar por WhatsApp"** y **"Consultar otro código"**.
 
-**Confirmar ingreso (`/confirmar-ingreso/:token`)**, pantalla nueva y primero para móvil:
+**Confirmar ingreso (`/confirmar-ingreso/:token`)**, pantalla nueva y primero para móvil. Desde v1.8 los correos ya no traen este enlace (aceptación presencial); la pantalla se conserva para los enlaces enviados antes:
 - Encabezado con el logo.
 - Título "Confirma el ingreso de tu equipo".
 - **Resumen** en tarjetas:
@@ -1912,7 +1928,8 @@ Las variables van entre `{}`. Los de WhatsApp usan plantillas aprobadas en Meta 
 
 | Tipo | Canal | Texto |
 |:--|:--|:--|
-| CONFIRMACION_INGRESO | Correo | Asunto: "Confirma el ingreso de tu equipo en {negocio}". Cuerpo: saludo, resumen del formulario (cliente, equipo, recepción), términos completos y botón "Aceptar ingreso del equipo" → `{url}/confirmar-ingreso/{token}`; "Este enlace vence el {fecha}". |
+| CONFIRMACION_INGRESO (v1.8, presencial) | Correo | Asunto: "Datos del ingreso de tu equipo en {negocio}". Título "¡Ingreso registrado!", subtítulo "Esta es la copia de los datos de tu equipo.". Cuerpo: saludo; "Registramos el ingreso de tu equipo en {negocio}. Te enviamos una copia de los datos del formulario de ingreso y de los términos y condiciones que aceptaste en el local."; resumen del formulario y términos, encabezados por "Estos son los términos y condiciones que aceptaste en el local.". Sin botón ni enlace. Se envía al guardar el ingreso. |
+| CONFIRMACION_INGRESO (hasta v1.7) | Correo | Asunto: "Confirma el ingreso de tu equipo en {negocio}". Cuerpo: saludo, resumen del formulario (cliente, equipo, recepción), términos completos y botón "Aceptar ingreso del equipo" → `{url}/confirmar-ingreso/{token}`; "Este enlace vence el {fecha}". |
 | ORDEN_SERVICIO | WhatsApp (plantilla `ingreso_del_equipo`: nombre, negocio, equipo, código) | "Hola {nombre}. {negocio} recibió tu {tipo} {marca}. Tu código de seguimiento es {codigo}. Te enviamos un correo electrónico con el detalle del ingreso; revísalo." |
 | ORDEN_SERVICIO | Correo | Asunto: "Recibimos tu equipo · código {codigo}". Código, enlace {url}/seguimiento?codigo={codigo} (con los 4 últimos dígitos del teléfono), resumen del ingreso y fechas estimadas. |
 | CAMBIO_ESTADO | WhatsApp (plantilla `cambio_estado`: nombre, equipo, estado, frase, código) | "Hola {nombre}. Tu {tipo} pasó a: {estado}. {frase_estado} Número de orden: {codigo}." |
@@ -1926,7 +1943,7 @@ El correo de `ORDEN_TRABAJO_ENVIADA` agrega la sección "Daño de tu equipo" y e
 **Estado de WhatsApp (2026-11-17):** activo con `WHATSAPP_PROVEEDOR=meta` (token y número en `.env`). El 2026-11-12 los primeros 7 avisos fallaron con 401 (token no válido) y, corregido el token, 7 avisos quedaron `ENVIADO` con identificador de Meta. `ENVIADO` significa que Meta aceptó el mensaje, no que llegó al teléfono. El token temporal de Meta caduca en unas 24 h: en producción se usa uno permanente.
 
 **Diseño de los correos al cliente (desde 2026-11-10; ajustado el 2026-11-11 para clientes de correo).** `CONFIRMACION_INGRESO`, `ORDEN_SERVICIO`, `ORDEN_TRABAJO_ENVIADA` y `AVISO_FINALIZACION` usan la plantilla `correo_cliente.html` (clase `PlantillaCliente`): cabecera azul marino con título y subtítulo, código de seguimiento grande, botón, secciones en píldora ("Tus datos", "Tu equipo", "Detalles de tu equipo", "Lo que nos contaste", "Fechas estimadas") y el logo al pie. Reglas de la plantilla, porque Gmail y Outlook no son navegadores: tarjeta fluida de hasta 600 px centrada con `align` (sin depender de `@media`) y tabla fija de 600 px solo para Outlook de Windows (comentario `mso`); colores sólidos con `bgcolor`, sin degradados, sombras ni `rgba`; fondo y tipografía en la tabla exterior, porque Gmail descarta los estilos de `<body>`.
-- **Títulos:** "¡Confirmación de ingreso!", "¡Recibimos tu equipo!", "¡Orden de trabajo creada!" y "¡Tu equipo está listo para retirar!". El subtítulo de la confirmación es "Revisa los datos y acepta el ingreso de tu equipo." (antes decía que el equipo ya estaba registrado, cuando aún falta la aceptación del cliente).
+- **Títulos:** "¡Confirmación de ingreso!", "¡Recibimos tu equipo!", "¡Orden de trabajo creada!" y "¡Tu equipo está listo para retirar!". El subtítulo de la confirmación es "Revisa los datos y acepta el ingreso de tu equipo." (antes decía que el equipo ya estaba registrado, cuando aún falta la aceptación del cliente). Desde v1.8 la copia presencial usa "¡Ingreso registrado!" y "Esta es la copia de los datos de tu equipo.".
 - **Imágenes:** una sola, el logo del pie (`templates/correo_cliente/pie.png`, 29 KB), embebida por CID (`multipart/related`, `disposition: inline`), porque Gmail y Outlook no muestran imágenes en `data:` ni SVG y el sitio puede no ser público. La primera versión usaba 7 imágenes (cabecera, ola, íconos y viñetas): en la carpeta de spam, donde Gmail bloquea las imágenes, aparecían como adjuntos y el diseño se veía roto. Ahora, con las imágenes bloqueadas, el correo se lee completo y el pie muestra "DiagnostIA" como texto. Los PNG que ya no se usan siguen en la carpeta.
 - **Contra spam:** cada correo lleva `Date` y un `Message-ID` con el dominio real del remitente. Aun así pueden llegar a spam mientras el sistema no esté publicado: los enlaces apuntan a `http://localhost` y se envían desde una cuenta personal de Gmail. Para producción: dominio propio con HTTPS, remitente de ese dominio con SPF, DKIM y DMARC, o un servicio de envío transaccional.
 - **Sin datos del local:** los correos ya no llevan dirección, teléfono ni horario de atención; el pie solo muestra el nombre del negocio. WhatsApp tampoco los lleva desde el 2026-11-12.
@@ -2165,6 +2182,7 @@ Todas las respuestas son JSON. Las fechas van en ISO 8601 con zona. El dinero vi
 | GET | `/notificaciones` | Personal | Avisos internos (paginados) y número sin leer. |
 | POST | `/notificaciones/{id}/leer` · `/notificaciones/leer-todas` | Personal | Marcar leídas. |
 | GET | `/admin/dashboard` | Adm | Indicadores, tickets por estado, carga por técnico, tiempos y 3 últimos tickets. |
+| GET | `/admin/rendimiento?periodo=dia\|semana\|mes&fecha=&tecnico_id=` | Adm | Rendimiento por técnico en el período que contiene `fecha` (por defecto hoy; una fecha futura da 422; un técnico que no está activo, 404): rango, técnicos disponibles, total, variación de asignados y una fila por técnico. |
 | GET | `/admin/tickets?q=&estado=&tecnico=&desde=&hasta=&pagina=` | Adm | Lista paginada. |
 | GET | `/admin/tickets/{codigo}` | Adm | Detalle completo (todas las pestañas). |
 | PATCH | `/admin/tickets/{codigo}/tecnico` | Adm | Reasignar. |
@@ -2184,7 +2202,8 @@ Todas las respuestas son JSON. Las fechas van en ISO 8601 con zona. El dinero vi
 | GET | `/tecnico/dispositivos/buscar?serial=` | Téc | Aviso de equipo repetido e historial. |
 | GET | `/tecnico/tecnicos-disponibles?tipo=` | Téc | Técnicos activos con esa especialidad y su carga. |
 | POST | `/tecnico/archivos/temporales` | Téc | Subir foto temporal (multipart); devuelve clave. |
-| POST | `/tecnico/confirmaciones` | Téc | Crear confirmación y enviar correo. |
+| POST | `/tecnico/ingresos` | Téc | v1.8: `{formulario, acepta_terminos}`. Con la aceptación presencial guarda el ticket y envía la copia al correo del cliente; devuelve `{codigo, correo, envio_estado}`. Sin aceptar: 422 `TERMINOS_NO_ACEPTADOS`. |
+| POST | `/tecnico/confirmaciones` | Téc | Crear confirmación y enviar correo (flujo por enlace hasta v1.7; la pantalla ya no lo usa). |
 | GET | `/tecnico/confirmaciones/{id}` | Téc | Estado (para el *polling*). |
 | POST | `/tecnico/confirmaciones/{id}/reenviar` · `/anular` | Téc | Reenviar o anular. |
 | POST | `/tecnico/confirmaciones/{id}/ticket` | Téc | Guardar ingreso (crea el ticket). |
@@ -2341,7 +2360,7 @@ docker compose exec db psql -U diagnostia -d diagnostia -c "SELECT COUNT(*) FROM
   - catálogo de daños, daño en la orden y reglas DG021 y DG030;
   - las 3 fotos obligatorias del ingreso (`FOTOS_INCOMPLETAS`) y el detalle del análisis de IA (observaciones por foto y pasos por fase);
   - 404 de una foto cuyo archivo no está en el almacenamiento.
-- **Estado actual (v1.7, 2026-11-18):** 66 pruebas unitarias y 47 de integración en el backend, 18 en el frontend y 8 escenarios E2E, todos en verde; Ruff y mypy limpios. `test_almacenamiento_bd.py` (6 pruebas) cubre `AlmacenamientoBD` contra PostgreSQL real: guardar con copia local, mover, leer del disco y subir, sincronizar solo lo que falta, borrar temporales vencidos y registrar en el log un fallo de la copia local. Las demás pruebas de integración usan `DiscoLocal`; las E2E usan `ALMACENAMIENTO_PROVEEDOR=bd`. Las pruebas de plantillas comprueban que los mensajes de WhatsApp no lleven enlaces y que sus variables coincidan con las plantillas de Meta.
+- **Estado actual (v1.8, 2026-11-20):** 74 pruebas unitarias y 50 de integración en el backend, 36 en el frontend y 8 escenarios E2E, todos en verde; Ruff y mypy limpios. `TecnicoResponsable.test.tsx` (5 pruebas) cubre el responsable fijo cuando quien registra tiene la especialidad y la lista de los demás cuando no la tiene; `BarraGuardarIngreso.test.tsx` (5 pruebas) cubre la casilla obligatoria de aceptación en el local, que ya no exista "Confirmar por el cliente" y el aviso del correo enviado o fallido; `test_ia_y_mensajes.py` comprueba la copia presencial del correo (sin botón, con la nota de los términos) y `test_flujo_completo.py` la ruta `POST /tecnico/ingresos`, además del E2E 3 a 5; `test_flujo_completo.py` comprueba que la API rechace otro responsable en ese caso. `test_rendimiento.py` (7 pruebas) cubre los rangos de día, semana y mes en hora local y el cálculo de las cifras; `RendimientoTecnicos.test.tsx` (8 pruebas) cubre la gráfica, la vista de celular sin tabla, el filtro por técnico (lista de solo clic que se vuelve a abrir en cada clic), el cambio de período, la etiqueta de semanas que cruzan de mes o de año y el estado vacío. `test_almacenamiento_bd.py` (6 pruebas) cubre `AlmacenamientoBD` contra PostgreSQL real: guardar con copia local, mover, leer del disco y subir, sincronizar solo lo que falta, borrar temporales vencidos y registrar en el log un fallo de la copia local. Las demás pruebas de integración usan `DiscoLocal`; las E2E usan `ALMACENAMIENTO_PROVEEDOR=bd`. Las pruebas de plantillas comprueban que los mensajes de WhatsApp no lleven enlaces y que sus variables coincidan con las plantillas de Meta.
 - **Frontend:**
   - componentes del sistema de diseño (estados y accesibilidad);
   - formularios (validaciones);

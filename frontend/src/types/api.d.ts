@@ -729,6 +729,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tecnico/ingresos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Registrar Ingreso
+         * @description v1.8: el cliente acepta los terminos en el local; se guarda el ticket y se envia la copia.
+         */
+        post: operations["registrar_ingreso_api_v1_tecnico_ingresos_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tecnico/confirmaciones/{cin_id}/ticket": {
         parameters: {
             query?: never;
@@ -1780,6 +1800,23 @@ export interface components {
             cancelados_mes: number;
             /** Porcentaje Cancelados */
             porcentaje_cancelados: number;
+        };
+        /**
+         * IngresoPresencialEntrada
+         * @description v1.8: el tecnico registra que el cliente acepto los terminos en el local.
+         */
+        IngresoPresencialEntrada: {
+            formulario: components["schemas"]["FormularioIngreso"];
+            /** Acepta Terminos */
+            acepta_terminos: boolean;
+        };
+        /** IngresoPresencialSalida */
+        IngresoPresencialSalida: {
+            /** Codigo */
+            codigo: string;
+            /** Correo */
+            correo: string;
+            envio_estado: components["schemas"]["EstadoEnvio"] | null;
         };
         /** LineaEntrada */
         LineaEntrada: {
@@ -3734,6 +3771,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConfirmacionSalida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    registrar_ingreso_api_v1_tecnico_ingresos_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IngresoPresencialEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IngresoPresencialSalida"];
                 };
             };
             /** @description Validation Error */
