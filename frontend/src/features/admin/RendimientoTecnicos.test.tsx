@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import type { FilaRendimiento, Rendimiento } from "@/api/tipos";
 
-import { RendimientoTecnicos, moverPeriodo } from "./RendimientoTecnicos";
+import { RendimientoTecnicos, TECNICOS_VISIBLES, moverPeriodo } from "./RendimientoTecnicos";
 
 const fila = (id: number, nombre: string, asignados: number, atrasados: number): FilaRendimiento => ({
   id,
@@ -85,13 +85,50 @@ describe("RendimientoTecnicos", () => {
     expect(screen.getAllByRole("columnheader", { name: "Cancelados" }).length).toBeGreaterThan(0);
   });
 
-  it("en celular no repite una tabla: activos y cancelados van bajo el nombre en la gráfica", async () => {
+  it("en celular las cifras de la tabla van en una tarjeta por técnico, sin ocultar ninguna", async () => {
     mostrar();
     const grafica = await screen.findByRole("list", { name: "Gráfica de rendimiento por técnico" });
     const [aaron, jostin] = within(grafica).getAllByRole("listitem");
     expect(within(aaron).getByText("3 activos · 0 cancelados")).toBeInTheDocument();
     expect(within(jostin).getByText("1 activo · 0 cancelados")).toBeInTheDocument();
-    expect(screen.queryByRole("table", { name: "Resumen por técnico" })).not.toBeInTheDocument();
+    const tarjeta = screen
+      .getAllByText("Aaron Bayas")
+      .map((n) => n.closest("li"))
+      .find((li) => li && !grafica.contains(li) && li.querySelector("dl")) as HTMLElement;
+    expect(within(tarjeta).getAllByRole("term").map((t) => t.textContent)).toEqual(["Asignados", "Finalizados", "Activos", "Atrasados", "Cancelados"]);
+    expect(within(tarjeta).getAllByRole("definition").map((d) => d.textContent)).toEqual(["8", "7", "3", "2", "0"]);
+    expect(tarjeta.closest("[class~='md:hidden']")).not.toBeNull(); // en escritorio va la tabla completa
+    expect(screen.getByRole("table").closest("[class~='md:block']")).not.toBeNull();
+  });
+
+  it.each([
+    [1, false],
+    [TECNICOS_VISIBLES, false],
+    [TECNICOS_VISIBLES + 1, true],
+    [100, true],
+  ])("con %i técnicos, ¿la gráfica se desplaza? %s", async (cantidad, conScroll) => {
+    const filas = Array.from({ length: cantidad }, (_, i) => fila(i + 1, `Técnico ${i + 1}`, 5, 1));
+    servidor.use(http.get("*/api/v1/admin/rendimiento", () => HttpResponse.json({ ...respuesta(null), filas })));
+    mostrar();
+    const grafica = await screen.findByRole("list", { name: "Gráfica de rendimiento por técnico" });
+    expect(within(grafica).getAllByRole("listitem")).toHaveLength(cantidad); // siempre estan todos en la lista
+    const zona = screen.queryByRole("region", { name: "Técnicos de la gráfica, desplazable" });
+    const tabla = screen.queryByRole("region", { name: "Tabla de técnicos, desplazable" });
+    const tarjetas = screen.queryByRole("region", { name: "Lista de técnicos, desplazable" });
+    expect(screen.getAllByRole("row")).toHaveLength(cantidad + 1); // mas el encabezado
+    const encabezado = screen.getByRole("columnheader", { name: "Técnico" });
+    if (!conScroll) {
+      for (const z of [zona, tabla, tarjetas]) expect(z).not.toBeInTheDocument();
+      expect(encabezado).not.toHaveClass("sticky");
+      return;
+    }
+    for (const z of [tabla, tarjetas]) expect(z).toHaveClass("relative", "overflow-y-auto");
+    expect(encabezado).toHaveClass("sticky");
+    expect(screen.getByText(`${cantidad} técnicos · desliza la tabla para ver los demás`)).toBeInTheDocument();
+    expect(zona).toContainElement(grafica);
+    expect(zona).toHaveClass("relative", "overflow-y-auto"); // relative: si no, los textos sr-only alargan la pagina
+    expect(zona).toHaveAttribute("tabindex", "0");
+    expect(screen.getByText(`${cantidad} técnicos · desliza la gráfica para ver los demás`)).toBeInTheDocument();
   });
 
   it("al elegir un técnico pide y muestra solo sus datos", async () => {

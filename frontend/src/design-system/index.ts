@@ -1,3 +1,4 @@
+export { AreaDesplazable } from "./AreaDesplazable";
 export { Avatar } from "./Avatar";
 export { ProveedorAvisos, useAvisos } from "./Avisos";
 export { Boton, BotonIcono } from "./Boton";
