@@ -36,10 +36,13 @@ services:
       # La de .env (Neon); sin ella, la base local del perfil "local"
       DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://${POSTGRES_USER:-diagnostia}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-diagnostia}}
       ALMACENAMIENTO_RUTA: /app/storage
+      RESPALDO_RUTA: /app/respaldos
       # Solo el proxy de la red interna (web) puede indicar la IP real del cliente
       FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-*}
     volumes:
       - archivos:/app/storage
+      # Respaldos diarios de la base; excluidos de git
+      - ./respaldos:/app/respaldos
     ports:
       - "8000:8000"
     depends_on:

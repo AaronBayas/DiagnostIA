@@ -7,6 +7,7 @@ import io
 import re
 import sys
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 from PIL import Image
@@ -16,6 +17,7 @@ from app.adapters.ai.falso import FalsoDiagnostico
 from app.adapters.messaging.puerto import Mensaje
 from app.adapters.storage.almacenamiento import AlmacenamientoBD
 from app.core.config import obtener_configuracion
+from app.core.reloj import ahora
 from app.core.seguridad import contrasena_cumple_politica, hashear_contrasena
 from app.db.sesion import cerrar_motor, fabrica_sesiones
 from app.domain.enums import CanalNotificacion, RolUsuario, TipoAnalisisIA, TipoItemOrden
@@ -40,6 +42,7 @@ from app.services.diagnosticos import DiagnosticosServicio, ejecutar_analisis
 from app.services.ingreso import IngresoServicio
 from app.services.ordenes import OrdenesServicio
 from app.services.publico import PublicoServicio
+from app.services.respaldos import ErrorRespaldo, RespaldosServicio
 from app.services.tecnicos import TecnicosServicio
 from app.services.tickets import TicketsServicio
 
@@ -444,6 +447,17 @@ async def subir_archivos_locales() -> None:
     print(f"Listo. Se subieron {subidos} archivos a la base de datos de Neon en la nube.")
 
 
+async def respaldar() -> None:
+    cfg = obtener_configuracion()
+    if not cfg.respaldo_ruta:
+        sys.exit("Los respaldos están desactivados: define RESPALDO_RUTA.")
+    try:
+        archivo = await RespaldosServicio(Path(cfg.respaldo_ruta), cfg.database_url).crear(ahora())
+    except ErrorRespaldo as error:
+        sys.exit(f"No se pudo crear el respaldo: {error}")
+    print(f"Respaldo correcto y verificado: {archivo.name}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     sub = parser.add_subparsers(dest="comando", required=True)
@@ -455,9 +469,12 @@ def main() -> None:
     admin.add_argument("--contrasena", help="Si se omite, se pide por consola")
     sub.add_parser("cargar-demo", help="Carga datos de demostración (solo desarrollo)")
     sub.add_parser("subir-archivos-locales", help="Sube los archivos de storage/ a Neon en la nube")
+    sub.add_parser("respaldar", help="Crea ahora un respaldo verificado de la base")
     args = parser.parse_args()
     if args.comando == "crear-admin":
         asyncio.run(crear_admin(args.usuario, args.correo, args.nombres, args.apellido, args.contrasena))
+    elif args.comando == "respaldar":
+        asyncio.run(respaldar())
     elif args.comando == "subir-archivos-locales":
         asyncio.run(subir_archivos_locales())
     else:

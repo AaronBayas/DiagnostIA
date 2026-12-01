@@ -39,6 +39,9 @@ class Configuracion(BaseSettings):
 
     ia_proveedor: Literal["openai", "falso"] = "openai"
 
+    # Carpeta de los respaldos automaticos; vacia = desactivados
+    respaldo_ruta: str = ""
+
     @property
     def es_produccion(self) -> bool:
         return self.app_env == "production"
@@ -90,6 +93,13 @@ HORA_ESTIMADA = 17
 MINUTOS_REINTENTO_AVISOS = (1, 5, 15)
 SEGUNDOS_CICLO_TRABAJADOR = 15
 SEGUNDOS_CICLO_VENCIMIENTOS = 300
+
+# Respaldo automatico de la base (RNF-24)
+HORA_RESPALDO = 22
+RESPALDOS_CONSERVADOS = 7
+MINUTOS_REINTENTO_RESPALDO = 60
+MINUTOS_MAXIMOS_RESPALDO = 30
+SEGUNDOS_CICLO_RESPALDOS = 60
 
 # Paginacion
 TAMANO_PAGINA = 20

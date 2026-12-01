@@ -4,6 +4,7 @@
 - Vencimiento de confirmaciones de ingreso (cada 5 min).
 - Analisis de IA que quedaron pendientes tras un reinicio.
 - Limpieza de fotos temporales abandonadas.
+- Respaldo diario de la base (tarea aparte, ver respaldos.py).
 """
 
 import asyncio
@@ -19,6 +20,7 @@ from app.repositories.confirmaciones import ConfirmacionesRepositorio
 from app.services.avisos import AvisosServicio
 from app.services.contexto import Adaptadores
 from app.services.diagnosticos import cerrar_pendientes_vencidos
+from app.workers.respaldos import ciclo_respaldos
 
 _log = obtener_logger("trabajador")
 
@@ -63,13 +65,17 @@ async def ciclo(adaptadores: Adaptadores) -> None:
 class Trabajador:
     def __init__(self, adaptadores: Adaptadores) -> None:
         self._adaptadores = adaptadores
-        self._tarea: asyncio.Task[None] | None = None
+        self._tareas: list[asyncio.Task[None]] = []
 
     def iniciar(self) -> None:
-        self._tarea = asyncio.create_task(ciclo(self._adaptadores), name="trabajador-diagnostia")
+        self._tareas = [
+            asyncio.create_task(ciclo(self._adaptadores), name="trabajador-diagnostia"),
+            asyncio.create_task(ciclo_respaldos(self._adaptadores), name="respaldos-diagnostia"),
+        ]
 
     async def detener(self) -> None:
-        if self._tarea:
-            self._tarea.cancel()
+        for tarea in self._tareas:
+            tarea.cancel()
+        for tarea in self._tareas:
             with contextlib.suppress(asyncio.CancelledError):
-                await self._tarea
+                await tarea

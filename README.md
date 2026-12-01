@@ -79,6 +79,24 @@ docker compose exec -e U="postgresql://USUARIO:CLAVE@HOST/diagnostia?sslmode=req
   sh -c 'pg_restore --no-owner --no-acl -d "$U" /tmp/diagnostia.dump'
 ```
 
+### Respaldos de la base
+
+Mientras la API está encendida, cada día a las 22:00 se crea un respaldo completo y verificado en `respaldos/` (si el equipo estaba apagado, se crea al encender). Se conservan los 7 últimos y cada intento queda en `respaldos/registro.log`. La carpeta no se sube a git: **contiene datos personales de los clientes**.
+
+```bash
+docker compose exec api python -m app.cli respaldar   # crea uno ahora
+cat respaldos/registro.log                            # historial
+```
+
+**Ver los respaldos en pgAdmin:** en el equipo local, `docker compose up` levanta también un visor (`docker-compose.override.yml`) en `127.0.0.1:5440` (usuario `postgres`, clave `VISOR_CLAVE`, por defecto `visor`). Cada respaldo se carga solo, en un minuto más o menos: `diagnostia` tiene siempre el último y hay además una base por respaldo con su fecha. Es una copia; nunca toca la base real. Producción no lo usa.
+
+**Restaurar:** hazlo siempre en una base **nueva y vacía** (por ejemplo, otra base creada en Neon), compruébala y solo entonces cambia `DATABASE_URL`. No restaures encima de la base en uso.
+
+```bash
+docker compose run --rm --no-deps -e U="postgresql://USUARIO:CLAVE@HOST/BASE_NUEVA?sslmode=require" api \
+  sh -c 'pg_restore --no-owner --no-acl -d "$U" /app/respaldos/ARCHIVO.dump'
+```
+
 ### Variables de entorno principales
 
 | Variable | Uso |
