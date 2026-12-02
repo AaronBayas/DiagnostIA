@@ -1,6 +1,6 @@
 """Trabajador en segundo plano (tarea asyncio en el mismo proceso).
 
-- Cola de avisos al cliente con reintentos (1, 5 y 15 min).
+- Cola de avisos al cliente con reintentos (1, 5 y 15 min); un aviso nuevo la despierta al instante.
 - Vencimiento de confirmaciones de ingreso (cada 5 min).
 - Analisis de IA que quedaron pendientes tras un reinicio.
 - Limpieza de fotos temporales abandonadas.
@@ -20,6 +20,7 @@ from app.repositories.confirmaciones import ConfirmacionesRepositorio
 from app.services.avisos import AvisosServicio
 from app.services.contexto import Adaptadores
 from app.services.diagnosticos import cerrar_pendientes_vencidos
+from app.workers import senal
 from app.workers.respaldos import ciclo_respaldos
 
 _log = obtener_logger("trabajador")
@@ -50,6 +51,7 @@ async def tareas_periodicas(adaptadores: Adaptadores) -> None:
 
 
 async def ciclo(adaptadores: Adaptadores) -> None:
+    evento = senal.activar()
     ultima_periodica = 0.0
     while True:
         try:
@@ -59,7 +61,8 @@ async def ciclo(adaptadores: Adaptadores) -> None:
                 ultima_periodica = time.monotonic()
         except Exception:
             _log.exception("Error en el ciclo del trabajador")
-        await asyncio.sleep(SEGUNDOS_CICLO_TRABAJADOR)
+        # Un aviso nuevo lo despierta al instante; si no, revisa la cola cada SEGUNDOS_CICLO_TRABAJADOR
+        await senal.esperar(evento, SEGUNDOS_CICLO_TRABAJADOR)
 
 
 class Trabajador:
@@ -74,6 +77,7 @@ class Trabajador:
         ]
 
     async def detener(self) -> None:
+        senal.desactivar()
         for tarea in self._tareas:
             tarea.cancel()
         for tarea in self._tareas:

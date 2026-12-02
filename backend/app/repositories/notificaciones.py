@@ -6,6 +6,7 @@ from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import MINUTOS_REINTENTO_AVISOS
+from app.db.sesion import CLAVE_AVISOS_NUEVOS
 from app.domain.enums import EstadoEnvio, EstadoRegistro, TipoNotificacionCliente
 from app.models import NotificacionCliente, NotificacionUsuario
 
@@ -17,6 +18,7 @@ class NotificacionesClienteRepositorio:
     async def agregar(self, aviso: NotificacionCliente) -> NotificacionCliente:
         self.s.add(aviso)
         await self.s.flush()
+        self.s.info[CLAVE_AVISOS_NUEVOS] = True
         return aviso
 
     async def por_id(self, ncl_id: int, bloquear: bool = False) -> NotificacionCliente | None:
