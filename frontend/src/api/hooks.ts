@@ -43,6 +43,8 @@ import type {
 } from "./tipos";
 
 export const SONDEO_PORTAL = 30_000;
+/** El cliente ve el cambio de estado poco despues de que el tecnico lo registra. */
+export const SONDEO_SEGUIMIENTO = 10_000;
 export const SONDEO_CONFIRMACION = 5_000;
 export const SONDEO_IA = 2_000;
 
@@ -277,8 +279,13 @@ export function useMisTickets(filtros: { q?: string; estado?: string; orden?: st
   });
 }
 
+/** Mientras la orden espera la respuesta del cliente se consulta seguido: al aceptar se habilita "Avanzar estado" sin recargar. */
 export function useTicket(codigo: string) {
-  return useQuery({ queryKey: ["ticket", codigo], queryFn: () => api.get<TicketDetalle>(`/tecnico/tickets/${codigo}`) });
+  return useQuery({
+    queryKey: ["ticket", codigo],
+    queryFn: () => api.get<TicketDetalle>(`/tecnico/tickets/${codigo}`),
+    refetchInterval: (consulta) => (consulta.state.data?.estado_ultima_orden === "ENVIADA" ? SONDEO_CONFIRMACION : false),
+  });
 }
 
 function useInvalidarTicket(codigo: string) {
@@ -356,7 +363,11 @@ export function useGuardarFinal(codigo: string) {
 }
 
 export function useOrdenes(codigo: string) {
-  return useQuery({ queryKey: ["ticket", codigo, "ordenes"], queryFn: () => api.get<Orden[]>(`/tecnico/tickets/${codigo}/ordenes`) });
+  return useQuery({
+    queryKey: ["ticket", codigo, "ordenes"],
+    queryFn: () => api.get<Orden[]>(`/tecnico/tickets/${codigo}/ordenes`),
+    refetchInterval: (consulta) => (consulta.state.data?.at(-1)?.estado === "ENVIADA" ? SONDEO_CONFIRMACION : false),
+  });
 }
 
 export function useCrearVersion(codigo: string) {
@@ -515,7 +526,7 @@ export function useSeguimiento() {
   return useQuery({
     queryKey: ["publico", "seguimiento"],
     queryFn: () => api.get<Seguimiento>("/publico/seguimiento"),
-    refetchInterval: SONDEO_PORTAL,
+    refetchInterval: SONDEO_SEGUIMIENTO,
     retry: (intentos, error) => (error as { estado?: number }).estado !== 401 && intentos < 2,
   });
 }
