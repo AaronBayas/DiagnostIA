@@ -1,20 +1,49 @@
-# Produccion: docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+# Produccion (servidor): docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+# Caddy (web) es la unica puerta de entrada: HTTPS en 443 con certificado automatico para DOMINIO.
+# La API, Mailpit y el visor de respaldos no quedan expuestos (el override local no se carga con -f).
+x-registros: &registros
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
 services:
   db:
     ports: !reset []
   mailpit:
     profiles: ["desarrollo"]
   api:
+    <<: *registros
+    restart: unless-stopped
     ports: !reset []
     environment:
       APP_ENV: production
+      # Solo Caddy llega a la API (red interna) y reemplaza el X-Forwarded-For del usuario
+      FORWARDED_ALLOW_IPS: "*"
     depends_on: !override
       db:
         condition: service_healthy
         required: false
   web:
+    <<: *registros
+    restart: unless-stopped
     build:
       target: prod
-    volumes: !reset []
+    environment:
+      DOMINIO: ${DOMINIO:?Define DOMINIO en .env (por ejemplo diagnostia.duckdns.org)}
+    volumes: !override
+      # Certificados HTTPS: se conservan entre reinicios para no pedirlos de nuevo
+      - datos_caddy:/data
+      - config_caddy:/config
     ports: !override
       - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  datos_caddy:
+  config_caddy:

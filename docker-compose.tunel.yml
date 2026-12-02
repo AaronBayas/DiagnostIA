@@ -1,0 +1,23 @@
+# Publicacion temporal desde este equipo con un tunel rapido de Cloudflare (sin servidor ni dominio):
+#   DOMINIO=:80 APP_URL_PUBLICA_TUNEL=https://<direccion-del-tunel> \
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.tunel.yml up -d --build
+# La direccion https://<algo>.trycloudflare.com aparece en: docker compose ... logs tunel
+# y cambia cada vez que el tunel se reinicia; va en APP_URL_PUBLICA (ver docs/despliegue.md).
+# Solo funciona mientras este equipo este encendido y con Internet.
+services:
+  web:
+    environment:
+      # Cloudflare entrega HTTPS; dentro del equipo Caddy atiende http en el puerto 80
+      DOMINIO: ":80"
+      PROXIES_CONFIABLES: private_ranges
+    # Nada se publica en la red local: solo se entra por el tunel
+    ports: !reset []
+  api:
+    environment:
+      APP_URL_PUBLICA: ${APP_URL_PUBLICA_TUNEL:?Define APP_URL_PUBLICA_TUNEL con la direccion del tunel}
+  tunel:
+    image: cloudflare/cloudflared:2025.4.0
+    restart: unless-stopped
+    command: tunnel --no-autoupdate --url http://web:80
+    depends_on:
+      - web

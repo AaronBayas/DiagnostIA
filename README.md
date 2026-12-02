@@ -111,6 +111,7 @@ docker compose run --rm --no-deps -e U="postgresql://USUARIO:CLAVE@HOST/BASE_NUE
 | `WHATSAPP_PROVEEDOR` | `consola` (escribe el mensaje en el log) o `meta` (Cloud API con `WHATSAPP_TOKEN` y `WHATSAPP_PHONE_NUMBER_ID`). En Meta deben existir las plantillas `orden_servicio`, `cambio_estado`, `orden_trabajo_enviada` y `aviso_finalizacion`. |
 | `APP_URL_PUBLICA` | Dominio que aparece en los enlaces de los correos y WhatsApp. |
 | `FORWARDED_ALLOW_IPS` | IP del proxy de confianza que indica la IP real del cliente (en Compose, `*`). |
+| `DOMINIO` | Solo en producción: dominio para el que Caddy obtiene el certificado HTTPS (por ejemplo `diagnostia.duckdns.org`). |
 
 ### Producción
 
@@ -118,7 +119,9 @@ docker compose run --rm --no-deps -e U="postgresql://USUARIO:CLAVE@HOST/BASE_NUE
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 ```
 
-El archivo `docker-compose.prod.yml` construye el frontend y lo sirve con nginx en el puerto 80 (que redirige `/api` a la API), no publica los puertos de la base ni de la API, y omite Mailpit: configura un SMTP real en `.env`. Pon HTTPS delante (por ejemplo, un proxy inverso). En producción las cookies son `Secure`, la documentación OpenAPI se desactiva y `FORWARDED_ALLOW_IPS` debe ser la IP del proxy.
+El archivo `docker-compose.prod.yml` construye el frontend y lo sirve con Caddy, que obtiene y renueva solo el certificado HTTPS de `DOMINIO` (puertos 80 y 443) y redirige `/api` a la API. No publica los puertos de la base ni de la API, omite Mailpit y el visor de respaldos, y reinicia los servicios si se detienen. En producción las cookies son `Secure`, la documentación OpenAPI se desactiva y la API no arranca si `JWT_SECRETO` es el de ejemplo o corto, o si `APP_URL_PUBLICA` no usa `https://`.
+
+La guía paso a paso para publicarlo en un servidor Ubuntu (Oracle Cloud Always Free) está en [docs/despliegue.md](docs/despliegue.md).
 
 ## Credenciales de demostración
 
