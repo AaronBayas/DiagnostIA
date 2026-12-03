@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { TecnicoDisponible } from "@/api/tipos";
@@ -27,26 +27,29 @@ describe("TecnicoResponsable", () => {
     expect(alCambiar).toHaveBeenCalledWith("5");
   });
 
-  it("sin la especialidad avisa y deja elegir entre los técnicos que sí la tienen", () => {
+  it("sin la especialidad no deja elegir a otro técnico y dice quién debe hacer el ingreso", () => {
     const alCambiar = vi.fn();
-    render(<TecnicoResponsable tipoElegido disponibles={[JOSTIN, ANDERSON]} valor="5" alCambiar={alCambiar} />);
-    expect(screen.getByText(/No tienes la especialidad de este tipo de equipo/)).toBeInTheDocument();
-    const lista = screen.getByRole("combobox", { name: "Técnico responsable" });
-    expect(within(lista).getAllByRole("option").map((o) => o.textContent)).toEqual([
-      "Elige un técnico",
-      "Jostin Chalan · 1 activos",
-      "Anderson Chalan · 0 activos",
-    ]);
+    render(<TecnicoResponsable tipoElegido disponibles={[JOSTIN, ANDERSON]} valor="28" alCambiar={alCambiar} />);
+    expect(
+      screen.getByText(
+        "No tienes la especialidad de este tipo de equipo. El ingreso debe hacerlo un técnico con esa especialidad: Jostin Chalan o Anderson Chalan.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Técnico responsable")).toBeDisabled();
     expect(alCambiar).toHaveBeenCalledWith("");
   });
 
-  it("sin técnicos con la especialidad muestra la advertencia", () => {
+  it("sin la especialidad y sin técnicos que la tengan lo avisa", () => {
     render(<TecnicoResponsable tipoElegido disponibles={[]} valor="" alCambiar={vi.fn()} />);
-    expect(screen.getByText("No hay técnicos activos con esa especialidad.")).toBeInTheDocument();
+    expect(
+      screen.getByText("No tienes la especialidad de este tipo de equipo y no hay técnicos activos que la tengan."),
+    ).toBeInTheDocument();
   });
 
   it("sin tipo de equipo pide elegirlo primero", () => {
     render(<TecnicoResponsable tipoElegido={false} disponibles={undefined} valor="" alCambiar={vi.fn()} />);
-    expect(screen.getByRole("combobox", { name: "Técnico responsable" })).toBeDisabled();
+    expect(screen.getByLabelText("Técnico responsable")).toBeDisabled();
+    expect(screen.getByText("Elige primero el tipo de equipo")).toBeInTheDocument();
   });
 });

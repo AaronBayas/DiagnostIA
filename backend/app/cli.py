@@ -99,13 +99,13 @@ TECNICOS = [
 ]
 
 CLIENTES = [
-    ("María Fernanda López", "0991234567", "maria.lopez@correo.ec", "0912345678"),
+    ("María Fernanda López", "0991234567", "maria.lopez@correo.ec", "0912345675"),
     ("Carlos Andrade", "0987766554", "carlos.andrade@correo.ec", None),
-    ("Lucía Benítez", "0998877665", "lucia.benitez@correo.ec", "0923456789"),
+    ("Lucía Benítez", "0998877665", "lucia.benitez@correo.ec", "0923456784"),
     ("Jorge Mendoza", "0976655443", "jorge.mendoza@correo.ec", None),
-    ("Paola Cedeño", "0965544332", "paola.cedeno@correo.ec", "0934567890"),
+    ("Paola Cedeño", "0965544332", "paola.cedeno@correo.ec", "0934567892"),
     ("Ricardo Villacís", "0954433221", "ricardo.villacis@correo.ec", None),
-    ("Estefanía Ortiz", "0943322110", "estefania.ortiz@correo.ec", "0945678901"),
+    ("Estefanía Ortiz", "0943322110", "estefania.ortiz@correo.ec", "0945678902"),
     ("Fernando Jaramillo", "0932211009", "fernando.jaramillo@correo.ec", "1790012345001"),
 ]
 

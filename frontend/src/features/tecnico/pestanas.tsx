@@ -41,7 +41,7 @@ import {
 import { DanioOrden, HistorialAnalisis, LineasOrden, RegistroAvisos, TarjetaAnalisis, VistaHistorial } from "@/features/shared/detalle";
 import { NOMBRE_ITEM } from "@/lib/estados";
 import { dinero, fechaHora } from "@/lib/formato";
-import { aDecimal, MENSAJE_PRECIO, PATRON_PRECIO } from "@/lib/validaciones";
+import { aDecimal, tienePalabras, MENSAJE_DESCRIBIR, MENSAJE_PRECIO, PATRON_PRECIO } from "@/lib/validaciones";
 
 import { useBorradorFinal } from "./DetalleTicket";
 
@@ -219,11 +219,11 @@ export function PestanaDiagnosticoFinal({ t }: { t: TicketDetalle }) {
   if (final.isLoading) return <Cargando />;
   if (final.error) return <EstadoError error={final.error} alReintentar={() => void final.refetch()} />;
   const base = ia.data?.find((d) => d.id === valores.dia_id);
-  const errores = { danio: valores.danio.trim().length < 3, procedimiento: valores.procedimiento.trim().length < 3 };
+  const errores = { danio: !tienePalabras(valores.danio), procedimiento: !tienePalabras(valores.procedimiento), notas: Boolean(valores.notas.trim()) && !tienePalabras(valores.notas, 2) };
 
   const enviar = () => {
     setTocado(true);
-    if (errores.danio || errores.procedimiento) return;
+    if (errores.danio || errores.procedimiento || errores.notas) return;
     guardar.mutate(
       { danio: valores.danio, procedimiento: valores.procedimiento, notas: valores.notas.trim() || null, diagnostico_ia_id: valores.dia_id },
       { onSuccess: () => (setBorrador(null), avisos.mostrar("Diagnóstico guardado")) },
@@ -244,13 +244,13 @@ export function PestanaDiagnosticoFinal({ t }: { t: TicketDetalle }) {
             )}
           </div>
         )}
-        <Campo etiqueta="Daño identificado" error={tocado && errores.danio ? "Describe el daño." : undefined}>
+        <Campo etiqueta="Daño identificado" error={tocado && errores.danio ? `Describe el daño. ${MENSAJE_DESCRIBIR}` : undefined}>
           <AreaTexto ref={refDanio} rows={3} readOnly={!editable} value={valores.danio} onChange={(e) => setValores((v) => ({ ...v, danio: e.target.value }))} />
         </Campo>
-        <Campo etiqueta="Procedimiento" error={tocado && errores.procedimiento ? "Describe el procedimiento." : undefined}>
+        <Campo etiqueta="Procedimiento" error={tocado && errores.procedimiento ? `Describe el procedimiento. ${MENSAJE_DESCRIBIR}` : undefined}>
           <AreaTexto rows={6} readOnly={!editable} value={valores.procedimiento} onChange={(e) => setValores((v) => ({ ...v, procedimiento: e.target.value }))} />
         </Campo>
-        <Campo etiqueta="Notas" opcional>
+        <Campo etiqueta="Notas" opcional error={tocado && errores.notas ? MENSAJE_DESCRIBIR : undefined}>
           <AreaTexto rows={2} readOnly={!editable} value={valores.notas} onChange={(e) => setValores((v) => ({ ...v, notas: e.target.value }))} />
         </Campo>
         {guardar.error && <Alerta tono="peligro">{guardar.error.message}</Alerta>}
@@ -279,7 +279,7 @@ function deOrden(o: Orden): LineaEditable[] {
 function lineaValida(l: LineaEditable) {
   const cantidad = Number(aDecimal(l.cantidad));
   return {
-    descripcion: l.descripcion.trim().length > 0,
+    descripcion: tienePalabras(l.descripcion, 2),
     cantidad: /^\d+([.,]\d{1,2})?$/.test(l.cantidad.trim()) && cantidad > 0,
     precio: PATRON_PRECIO.test(l.precio_unitario.trim()),
   };
@@ -409,7 +409,7 @@ function EditorOrden({ orden, t }: { orden: Orden; t: TicketDetalle }) {
   const [otroDanio, setOtroDanio] = useState(Boolean(orden.danio_encontrado));
   const [textoDanio, setTextoDanio] = useState(orden.danio_encontrado ?? "");
   const valorDanio = otroDanio ? textoDanio.trim() || null : null;
-  const danioPendiente = otroDanio && !textoDanio.trim();
+  const danioPendiente = otroDanio && !tienePalabras(textoDanio, 2);
   const danioGuardado = orden.danio_encontrado ?? null;
   const { mutate: mutarDanio } = guardarDanio;
   useEffect(() => {
@@ -509,7 +509,7 @@ function EditorOrden({ orden, t }: { orden: Orden; t: TicketDetalle }) {
                   ))}
                 </Selector>
               </Campo>
-              <Campo etiqueta="Descripción" error={!v.descripcion && l.descripcion !== "" ? "Escribe la descripción." : undefined}>
+              <Campo etiqueta="Descripción" error={!v.descripcion && l.descripcion !== "" ? "Describe la pieza o el servicio con palabras." : undefined}>
                 <Entrada value={l.descripcion} maxLength={255} onChange={(e) => cambiar(i, { descripcion: e.target.value })} />
               </Campo>
               <Campo etiqueta="Cantidad" error={!v.cantidad ? "Mayor a 0" : undefined}>

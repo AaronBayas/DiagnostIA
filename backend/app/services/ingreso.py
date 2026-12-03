@@ -125,6 +125,14 @@ class IngresoServicio:
         if f.equipo.marca_id is not None and await self.catalogos.marca(f.equipo.marca_id) is None:
             raise ReglaNegocioError("Elige una marca válida.", "MARCA_INVALIDA", "equipo.marca_id")
         await self._validar_danio(f, tipo.tdi_id)
+        # El ingreso lo registra un tecnico con la especialidad del equipo, y queda como responsable (v1.12)
+        if not await self.usuarios.tiene_especialidad(actor.id, tipo.tdi_id):
+            raise ReglaNegocioError(
+                "No tienes la especialidad de este tipo de equipo. "
+                "El ingreso debe hacerlo un técnico con esa especialidad.",
+                "INGRESO_REQUIERE_ESPECIALIDAD",
+                "recepcion.tecnico_id",
+            )
         tecnico = await self.usuarios.por_id(f.recepcion.tecnico_id)
         if (
             tecnico is None
@@ -136,8 +144,8 @@ class IngresoServicio:
                 "TECNICO_NO_VALIDO",
                 "recepcion.tecnico_id",
             )
-        # Quien registra y tiene la especialidad queda como responsable; solo sin ella se elige a otro
-        if tecnico.usr_id != actor.id and await self.usuarios.tiene_especialidad(actor.id, tipo.tdi_id):
+        # Quien registra queda como responsable
+        if tecnico.usr_id != actor.id:
             raise ReglaNegocioError(
                 "Tienes la especialidad de este equipo, así que quedas como técnico responsable.",
                 "RESPONSABLE_DEBE_SER_QUIEN_REGISTRA",

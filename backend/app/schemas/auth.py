@@ -4,7 +4,7 @@ from pydantic import EmailStr, Field, field_validator, model_validator
 
 from app.core.seguridad import contrasena_cumple_politica
 from app.domain.enums import EstadoRegistro, RolUsuario
-from app.schemas.comun import Dto, TextoLimpio, TextoOpcional, TipoSalida
+from app.schemas.comun import Dto, NombreOpcional, NombrePersona, TipoSalida
 
 MENSAJE_POLITICA = "La contraseña necesita al menos 8 caracteres, una letra y un número."
 
@@ -70,9 +70,9 @@ class RecuperacionSalida(Dto):
 
 
 class PerfilEntrada(Dto):
-    nombres: TextoLimpio = Field(min_length=2, max_length=100)
-    primer_apellido: TextoLimpio = Field(min_length=2, max_length=60)
-    segundo_apellido: TextoOpcional = Field(default=None, max_length=60)
+    nombres: NombrePersona = Field(min_length=2, max_length=100)
+    primer_apellido: NombrePersona = Field(min_length=2, max_length=60)
+    segundo_apellido: NombreOpcional = Field(default=None, max_length=60)
     correo: EmailStr
 
 
