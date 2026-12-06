@@ -6,6 +6,8 @@ Universidad Estatal de Milagro (UNEMI), Ingeniería de Software. Estudio de caso
 Autores: Aaron Alejandro Bayas Caicedo y Jostin Fernando Chalan Mora. Tutora: Ing. Paulina Sofía Valle Oñate.
 Sistema de ejemplo: **DiagnostIA**, Centro Servicio Norte. El nombre que ven los clientes sale de `MAE_CONFIGURACION_TALLER`.
 
+**En línea:** <https://diagnostia.duckdns.org> (personal en `/login`, clientes en `/seguimiento`).
+
 La especificación completa (fuente de verdad) está en [docs/DiagnostIA_Especificacion.md](docs/DiagnostIA_Especificacion.md). Las decisiones técnicas tomadas al construirlo están en [docs/decisiones.md](docs/decisiones.md) y la API en [docs/api.md](docs/api.md).
 
 ## Roles
@@ -121,7 +123,7 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 
 El archivo `docker-compose.prod.yml` construye el frontend y lo sirve con Caddy, que obtiene y renueva solo el certificado HTTPS de `DOMINIO` (puertos 80 y 443) y redirige `/api` a la API. No publica los puertos de la base ni de la API, omite Mailpit y el visor de respaldos, y reinicia los servicios si se detienen. En producción las cookies son `Secure`, la documentación OpenAPI se desactiva y la API no arranca si `JWT_SECRETO` es el de ejemplo o corto, o si `APP_URL_PUBLICA` no usa `https://`.
 
-La guía paso a paso para publicarlo en un servidor Ubuntu (Oracle Cloud Always Free) está en [docs/despliegue.md](docs/despliegue.md).
+El sistema está publicado en <https://diagnostia.duckdns.org>, en una máquina virtual Ubuntu 24.04 de Azure (región Chile Central) con un subdominio gratuito de DuckDNS. La guía paso a paso para publicarlo en un servidor Ubuntu está en [docs/despliegue.md](docs/despliegue.md).
 
 ## Credenciales de demostración
 
