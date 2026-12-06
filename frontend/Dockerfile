@@ -1,6 +1,6 @@
 # Web de DiagnostIA.
 #  - target "dev": servidor de Vite (puerto 5173, proxy /api -> api:8000).
-#  - target "prod": nginx sirve dist/ y redirige /api a la API.
+#  - target "prod": Caddy sirve dist/, redirige /api a la API y pone HTTPS (ver Caddyfile).
 FROM node:22-alpine AS base
 WORKDIR /app
 COPY package.json package-lock.json* ./
@@ -15,7 +15,7 @@ FROM base AS build
 COPY . .
 RUN npm run build
 
-FROM nginx:1.27-alpine AS prod
-COPY nginx.conf /etc/nginx/conf.d/default.conf
-COPY --from=build /app/dist /usr/share/nginx/html
-EXPOSE 80
+FROM caddy:2.10.0-alpine AS prod
+COPY Caddyfile /etc/caddy/Caddyfile
+COPY --from=build /app/dist /srv
+EXPOSE 80 443

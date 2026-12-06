@@ -7,12 +7,14 @@ import { ADMIN, FOTO, copiaIngreso, ingresar, salir, sinViolaciones, unico } fro
 test.describe.configure({ mode: "serial" });
 
 const id = unico();
+// Los nombres solo admiten letras: el sufijo unico se escribe sin digitos
+const idLetras = id.replace(/\d/g, (d) => "abcdefghij"[Number(d)]);
 const estado = { usuario: "", provisional: "", clave: "Taller2026x", codigo: "", correo: `cliente.${id}@correo.ec`, telefono: `0991${id.replace(/\D/g, "0").padEnd(6, "0").slice(0, 6)}` };
 const ultimos4 = () => estado.telefono.slice(-4);
 
 async function registrarIngreso(page: Page, serial: string): Promise<string> {
   await page.goto("/tecnico/nuevo-ingreso");
-  await page.getByLabel("Nombre completo").fill(`Cliente Prueba ${id}`);
+  await page.getByLabel("Nombre completo").fill(`Cliente Prueba ${idLetras}`);
   await page.getByLabel("Teléfono / WhatsApp").fill(estado.telefono);
   await page.getByLabel("Correo").fill(estado.correo);
   await page.getByLabel("Tipo").selectOption({ label: "Laptop" });
@@ -84,12 +86,12 @@ test("1. el administrador crea un técnico con dos especialidades y copia sus cr
   await page.getByRole("button", { name: "Nuevo técnico" }).first().click();
   const dialogo = page.getByRole("dialog", { name: "Nuevo técnico" });
   await dialogo.getByLabel("Nombres").fill("Prueba");
-  await dialogo.getByLabel("Primer apellido").fill(`Tec${id}`);
+  await dialogo.getByLabel("Primer apellido").fill(`Tec${idLetras}`);
   await dialogo.getByLabel("Segundo apellido").fill("Zeta");
   await dialogo.getByLabel("Correo").fill(`tec.${id}@diagnostia.ec`);
   await dialogo.getByLabel("Laptop").check();
   await dialogo.getByLabel("Monitor").check();
-  await expect(dialogo.getByLabel("Usuario generado")).toHaveValue(`ptec${id}z`.toLowerCase());
+  await expect(dialogo.getByLabel("Usuario generado")).toHaveValue(`ptec${idLetras}z`.toLowerCase());
   await dialogo.getByRole("button", { name: "Crear técnico" }).click();
   const creado = page.getByRole("dialog", { name: "Técnico creado" });
   const codigos = creado.locator(".codigo");

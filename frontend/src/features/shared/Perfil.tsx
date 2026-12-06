@@ -9,12 +9,12 @@ import { useCambiarContrasena, useCerrarSesion, useEditarPerfil, useSubirFotoPer
 import type { Usuario } from "@/api/tipos";
 import { Requisitos } from "@/features/auth/CambiarContrasena";
 import { Alerta, Avatar, Boton, Campo, Cargando, EncabezadoPagina, Entrada, Etiqueta, Insignia, Panel, useAvisos } from "@/design-system";
-import { contrasena, correo, nombrePersona } from "@/lib/validaciones";
+import { contrasena, correo, nombreOpcional, nombrePersona } from "@/lib/validaciones";
 
 const esquemaDatos = z.object({
   nombres: nombrePersona("tus nombres"),
-  primer_apellido: nombrePersona("tu primer apellido"),
-  segundo_apellido: z.string().trim().max(60).optional(),
+  primer_apellido: nombrePersona("tu primer apellido", 60),
+  segundo_apellido: nombreOpcional().optional(),
   correo,
 });
 type Datos = z.infer<typeof esquemaDatos>;

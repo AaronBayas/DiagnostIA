@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Camera, History, RefreshCw, Trash2, Upload, UserCheck } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Controller, useForm, type UseFormReturn } from "react-hook-form";
+import { Controller, useForm, type UseFormRegisterReturn, type UseFormReturn } from "react-hook-form";
 import { useNavigate } from "react-router";
 import { z } from "zod";
 
@@ -34,13 +34,25 @@ import {
   useAvisos,
 } from "@/design-system";
 import { fecha } from "@/lib/formato";
-import { correo, identificacion, telefono } from "@/lib/validaciones";
+import { color, correo, tienePalabras, identificacion, MENSAJE_DESCRIBIR, marcaNueva, modelo, nombrePersona, serie, telefono, textoOpcional } from "@/lib/validaciones";
 
 import { BarraGuardarIngreso, avisoCorreo } from "./BarraGuardarIngreso";
 import { CamaraFoto, camaraDisponible, usaCamaraNativa } from "./CamaraFoto";
 import { TecnicoResponsable } from "./TecnicoResponsable";
 
 const OTRA_MARCA = "otra";
+const LARGO_DOCUMENTO = { CEDULA: 10, RUC: 13 } as const;
+
+/** Deja solo digitos al escribir o pegar, hasta `largo`: las letras ni siquiera aparecen en el campo. */
+function soloDigitos(registro: UseFormRegisterReturn, largo: number): UseFormRegisterReturn {
+  return {
+    ...registro,
+    onChange: (e: { target: { value: string } }) => {
+      e.target.value = e.target.value.replace(/\D/g, "").slice(0, largo);
+      return registro.onChange(e);
+    },
+  };
+}
 const OTRO_DANIO = "otro";
 /** Tres fotos obligatorias, cada una desde un angulo distinto: la IA las analiza junto con el formulario. */
 const ZONAS = [
@@ -52,30 +64,36 @@ const MENSAJE_FOTOS = "Agrega las 3 fotos: vista general, zona afectada y otra z
 
 const esquema = z
   .object({
-    nombre: z.string().trim().min(3, "Escribe el nombre completo."),
+    nombre: nombrePersona("el nombre completo", 100, 3),
     telefono,
     correo,
     identificacion,
+    documento: z.enum(["CEDULA", "RUC"]),
     tipo: z.string().min(1, "Elige el tipo de equipo."),
     marca: z.string().min(1, "Elige la marca."),
-    marcaNueva: z.string().trim().max(80),
-    modelo: z.string().trim().max(120),
-    color: z.string().trim().max(40),
-    serial: z.string().trim().max(100),
+    marcaNueva,
+    modelo,
+    color,
+    serial: serie,
     danio: z.string().min(1, "Elige el daño reportado."),
-    danioOtro: z.string().trim().max(255),
-    sintomas: z.string().trim().min(10, "Describe los síntomas con al menos 10 caracteres."),
-    condicion: z.string().trim().max(2000),
-    accesorios: z.string().trim().max(1000),
+    danioOtro: textoOpcional(255),
+    sintomas: z.string().trim().min(10, "Describe los síntomas con al menos 10 caracteres.").refine((v) => tienePalabras(v), MENSAJE_DESCRIBIR),
+    condicion: textoOpcional(2000),
+    accesorios: textoOpcional(1000),
     tecnico: z.string().min(1, "Elige el técnico responsable."),
     fotos: z.array(z.object({ posicion: z.number(), clave: z.string(), vista: z.string() })).min(ZONAS.length, MENSAJE_FOTOS),
   })
+  // Cedula de 10 digitos o RUC de 13, segun lo elegido; la validez de los digitos la revisa `identificacion`
+  .refine((d) => !d.identificacion || d.identificacion.length === LARGO_DOCUMENTO[d.documento], (d) => ({
+    message: d.documento === "RUC" ? "El RUC tiene 13 dígitos." : "La cédula tiene 10 dígitos.",
+    path: ["identificacion"],
+  }))
   .refine((d) => d.marca !== OTRA_MARCA || d.marcaNueva.length >= 2, { message: "Escribe la nueva marca.", path: ["marcaNueva"] })
   .refine((d) => d.danio !== OTRO_DANIO || d.danioOtro.length >= 3, { message: "Describe el daño que reporta el cliente.", path: ["danioOtro"] });
 type Datos = z.infer<typeof esquema>;
 
 const VACIO: Datos = {
-  nombre: "", telefono: "", correo: "", identificacion: "", tipo: "", marca: "", marcaNueva: "", modelo: "", color: "",
+  nombre: "", telefono: "", correo: "", identificacion: "", documento: "CEDULA", tipo: "", marca: "", marcaNueva: "", modelo: "", color: "",
   serial: "", danio: "", danioOtro: "", sintomas: "", condicion: "", accesorios: "", tecnico: "", fotos: [],
 };
 
@@ -171,7 +189,8 @@ type SeccionProps = { f: UseFormReturn<Datos> };
 
 function SeccionCliente({ f }: SeccionProps) {
   const { errors } = f.formState;
-  const [id, tel] = f.watch(["identificacion", "telefono"]);
+  const [id, tel, documento] = f.watch(["identificacion", "telefono", "documento"]);
+  const largo = LARGO_DOCUMENTO[documento];
   const encontrado = useBuscarCliente(id ?? "", tel);
   const nombre = f.watch("nombre");
   const sugerido = encontrado.data && encontrado.data.nombre_completo !== nombre ? encontrado.data : null;
@@ -182,11 +201,27 @@ function SeccionCliente({ f }: SeccionProps) {
           <Entrada autoComplete="off" {...f.register("nombre")} />
         </Campo>
         <Campo etiqueta="Teléfono / WhatsApp" error={errors.telefono?.message}>
-          <Entrada inputMode="numeric" maxLength={10} placeholder="09XXXXXXXX" {...f.register("telefono", { setValueAs: (v: string) => v.replace(/\D/g, "") })} />
+          <Entrada inputMode="numeric" maxLength={10} placeholder="09XXXXXXXX" {...soloDigitos(f.register("telefono"), 10)} />
         </Campo>
-        <Campo etiqueta="Cédula o RUC" opcional error={errors.identificacion?.message}>
-          <Entrada inputMode="numeric" maxLength={13} {...f.register("identificacion", { setValueAs: (v: string) => v.replace(/\D/g, "") })} />
-        </Campo>
+        <div className="flex items-start gap-2">
+          <Campo etiqueta="Documento" className="w-28 shrink-0">
+            <Selector
+              {...f.register("documento", {
+                // Al cambiar a cedula se recortan los digitos que sobran del RUC
+                onChange: () => {
+                  const actual = f.getValues("identificacion") ?? "";
+                  f.setValue("identificacion", actual.slice(0, LARGO_DOCUMENTO[f.getValues("documento")]), { shouldValidate: actual !== "" });
+                },
+              })}
+            >
+              <option value="CEDULA">Cédula</option>
+              <option value="RUC">RUC</option>
+            </Selector>
+          </Campo>
+          <Campo etiqueta={documento === "RUC" ? "RUC" : "Cédula"} opcional error={errors.identificacion?.message} className="min-w-0 flex-1">
+            <Entrada inputMode="numeric" maxLength={largo} placeholder={`${largo} dígitos`} {...soloDigitos(f.register("identificacion"), largo)} />
+          </Campo>
+        </div>
         <Campo etiqueta="Correo" ayuda="Aquí recibirá la copia del ingreso" error={errors.correo?.message} className="sm:col-span-2">
           <Entrada type="email" autoComplete="off" {...f.register("correo")} />
         </Campo>
@@ -205,6 +240,7 @@ function SeccionCliente({ f }: SeccionProps) {
                   f.setValue("nombre", sugerido.nombre_completo, { shouldValidate: true, shouldDirty: true });
                   f.setValue("telefono", sugerido.telefono, { shouldValidate: true });
                   f.setValue("correo", sugerido.correo, { shouldValidate: true });
+                  f.setValue("documento", (sugerido.identificacion ?? "").length === 13 ? "RUC" : "CEDULA");
                   f.setValue("identificacion", sugerido.identificacion ?? "", { shouldValidate: true });
                 }}
               >

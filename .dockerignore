@@ -5,3 +5,5 @@ backend/storage
 **/dist
 .git
 *.log
+respaldos
+.env

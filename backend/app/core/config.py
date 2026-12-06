@@ -3,7 +3,11 @@
 from functools import lru_cache
 from typing import Literal
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+SECRETO_DESARROLLO = "desarrollo-no-usar-en-produccion-" + "x" * 32
+LONGITUD_MINIMA_SECRETO = 32
 
 
 class Configuracion(BaseSettings):
@@ -15,7 +19,7 @@ class Configuracion(BaseSettings):
 
     database_url: str = "postgresql+psycopg://diagnostia:cambia_esta_clave@localhost:5432/diagnostia"
 
-    jwt_secreto: str = "desarrollo-no-usar-en-produccion-" + "x" * 32
+    jwt_secreto: str = SECRETO_DESARROLLO
     jwt_min_acceso: int = 30
     jwt_horas_renovacion: int = 8
 
@@ -39,9 +43,25 @@ class Configuracion(BaseSettings):
 
     ia_proveedor: Literal["openai", "falso"] = "openai"
 
+    # Carpeta de los respaldos automaticos; vacia = desactivados
+    respaldo_ruta: str = ""
+
     @property
     def es_produccion(self) -> bool:
         return self.app_env == "production"
+
+    @model_validator(mode="after")
+    def _segura_en_produccion(self) -> "Configuracion":
+        """En produccion no arranca con la clave de ejemplo ni sin HTTPS (las cookies son Secure)."""
+        if not self.es_produccion:
+            return self
+        if self.jwt_secreto == SECRETO_DESARROLLO or len(self.jwt_secreto) < LONGITUD_MINIMA_SECRETO:
+            raise ValueError(
+                f"JWT_SECRETO debe ser propio y tener al menos {LONGITUD_MINIMA_SECRETO} caracteres en producción"
+            )
+        if not self.app_url_publica.startswith("https://"):
+            raise ValueError("APP_URL_PUBLICA debe empezar con https:// en producción")
+        return self
 
 
 @lru_cache
@@ -90,6 +110,13 @@ HORA_ESTIMADA = 17
 MINUTOS_REINTENTO_AVISOS = (1, 5, 15)
 SEGUNDOS_CICLO_TRABAJADOR = 15
 SEGUNDOS_CICLO_VENCIMIENTOS = 300
+
+# Respaldo automatico de la base (RNF-24)
+HORA_RESPALDO = 22
+RESPALDOS_CONSERVADOS = 7
+MINUTOS_REINTENTO_RESPALDO = 60
+MINUTOS_MAXIMOS_RESPALDO = 30
+SEGUNDOS_CICLO_RESPALDOS = 60
 
 # Paginacion
 TAMANO_PAGINA = 20

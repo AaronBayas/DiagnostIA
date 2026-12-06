@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.core.config import obtener_configuracion
 from app.core.errores import ErrorDominio
+from app.workers.senal import despertar
 
 _motor: AsyncEngine | None = None
 _fabrica: async_sessionmaker[AsyncSession] | None = None
@@ -35,14 +36,24 @@ async def cerrar_motor() -> None:
     _motor, _fabrica = None, None
 
 
+CLAVE_AVISOS_NUEVOS = "avisos_nuevos"
+
+
+async def _confirmar(sesion: AsyncSession) -> None:
+    await sesion.commit()
+    # Los avisos recien confirmados salen ya, sin esperar el siguiente ciclo del trabajador
+    if sesion.info.pop(CLAVE_AVISOS_NUEVOS, False):
+        despertar()
+
+
 async def obtener_sesion() -> AsyncIterator[AsyncSession]:
     """Una transaccion por peticion: confirma al terminar o revierte ante cualquier error."""
     async with fabrica_sesiones()() as sesion:
         try:
             yield sesion
-            await sesion.commit()
+            await _confirmar(sesion)
         except ErrorDominio as error:
-            await (sesion.commit() if error.confirmar_transaccion else sesion.rollback())
+            await (_confirmar(sesion) if error.confirmar_transaccion else sesion.rollback())
             raise
         except BaseException:
             await sesion.rollback()

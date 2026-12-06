@@ -1,7 +1,24 @@
 import { describe, expect, it } from "vitest";
 
 import { cantidad, cuentaRegresiva, deEntradaLocal, dinero, duracion, fecha, fechaHora, iniciales } from "./formato";
-import { PATRON_PRECIO, contrasena, correo, requisitosContrasena, telefono } from "./validaciones";
+import {
+  PATRON_PRECIO,
+  cedulaValida,
+  color,
+  contrasena,
+  correo,
+  identificacion,
+  marcaNueva,
+  modelo,
+  nombreOpcional,
+  nombrePersona,
+  requisitosContrasena,
+  rucValido,
+  serie,
+  telefono,
+  textoOpcional,
+  tienePalabras,
+} from "./validaciones";
 
 describe("formato (RNF-18)", () => {
   it("formatea dinero con punto de miles y coma decimal", () => {
@@ -53,5 +70,47 @@ describe("validaciones", () => {
   it("precio acepta 10, 10,50 o 10.50 con hasta dos decimales", () => {
     for (const v of ["10", "10,50", "10.5", "0"]) expect(PATRON_PRECIO.test(v)).toBe(true);
     for (const v of ["10,505", "abc", "-1", "1.2.3"]) expect(PATRON_PRECIO.test(v)).toBe(false);
+  });
+});
+
+describe("validaciones de contenido de los formularios", () => {
+  it("el nombre de una persona no admite números ni símbolos", () => {
+    const nombre = nombrePersona("el nombre completo", 100, 3);
+    expect(nombre.safeParse("547477").success).toBe(false);
+    expect(nombre.safeParse("Juan 2 Pérez").success).toBe(false);
+    expect(nombre.safeParse("Ana @ Mora").success).toBe(false);
+    expect(nombre.safeParse("María José Ñañez-O'Brien").success).toBe(true);
+    expect(nombreOpcional().safeParse("").success).toBe(true);
+    expect(nombreOpcional().safeParse("Ch4lan").success).toBe(false);
+  });
+
+  it("la cédula y el RUC deben tener dígitos válidos", () => {
+    expect(cedulaValida("1710034065")).toBe(true);
+    expect(cedulaValida("1710034066")).toBe(false);
+    expect(cedulaValida("7777777777")).toBe(false);
+    expect(rucValido("1710034065001")).toBe(true);
+    expect(rucValido("7777777777777")).toBe(false);
+    expect(rucValido("1790011674001")).toBe(true);
+    expect(identificacion.safeParse("7777777777777").error?.issues[0].message).toBe("El RUC no es válido: revisa los dígitos.");
+    expect(identificacion.safeParse("1234567890").error?.issues[0].message).toBe("La cédula no es válida: revisa los dígitos.");
+    expect(identificacion.safeParse("").success).toBe(true);
+  });
+
+  it("color, modelo, serie y marca solo admiten los caracteres que les corresponden", () => {
+    expect(color.safeParse("Negro/Rojo").success).toBe(true);
+    expect(color.safeParse("123").success).toBe(false);
+    expect(modelo.safeParse("Inspiron 15 (3520)").success).toBe(true);
+    expect(modelo.safeParse("<script>").success).toBe(false);
+    expect(serie.safeParse("SN-4F7/22").success).toBe(true);
+    expect(serie.safeParse("SN@#$").success).toBe(false);
+    expect(marcaNueva.safeParse("3M").success).toBe(true);
+    expect(marcaNueva.safeParse("1234").success).toBe(false);
+  });
+
+  it("los textos descriptivos no pueden ser solo números o símbolos", () => {
+    expect(tienePalabras("1111111111")).toBe(false);
+    expect(tienePalabras("No enciende")).toBe(true);
+    expect(textoOpcional(100).safeParse("").success).toBe(true);
+    expect(textoOpcional(100).safeParse("!!!").success).toBe(false);
   });
 });

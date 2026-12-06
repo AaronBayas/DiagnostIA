@@ -11,6 +11,7 @@ import { NOMBRE_ESTADO } from "@/lib/estados";
 import { aEntradaLocal, deEntradaLocal } from "@/lib/formato";
 
 import { PestanaAvisos, PestanaDiagnosticoFinal, PestanaHistorial, PestanaIA, PestanaOrden } from "./pestanas";
+import { tienePalabras, MENSAJE_DESCRIBIR } from "@/lib/validaciones";
 
 export type BorradorFinal = { danio: string; procedimiento: string; dia_id: number; enfocar: boolean; aviso: boolean } | null;
 type ContextoDetalle = { borrador: BorradorFinal; setBorrador: (b: BorradorFinal) => void };
@@ -77,6 +78,7 @@ function Seccion({ t, pestana }: { t: TicketDetalle; pestana: string }) {
 function AvanzarEstado({ t }: { t: TicketDetalle }) {
   const [abierto, setAbierto] = useState(false);
   const [nota, setNota] = useState("");
+  const notaInvalida = Boolean(nota.trim()) && !tienePalabras(nota, 2);
   const avanzar = useAvanzarEstado(t.codigo);
   const avisos = useAvisos();
   const siguiente = t.permisos.siguiente_estado;
@@ -105,6 +107,7 @@ function AvanzarEstado({ t }: { t: TicketDetalle }) {
             </Boton>
             <Boton
               cargando={avanzar.isPending}
+              disabled={notaInvalida}
               onClick={() =>
                 avanzar.mutate(nota.trim() || null, {
                   onSuccess: () => {
@@ -120,7 +123,7 @@ function AvanzarEstado({ t }: { t: TicketDetalle }) {
           </>
         }
       >
-        <Campo etiqueta="Nota" opcional>
+        <Campo etiqueta="Nota" opcional error={notaInvalida ? MENSAJE_DESCRIBIR : undefined}>
           <AreaTexto rows={3} value={nota} onChange={(e) => setNota(e.target.value)} maxLength={1000} />
         </Campo>
         {avanzar.error && (

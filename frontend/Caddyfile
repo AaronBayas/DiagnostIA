@@ -1,0 +1,49 @@
+# Produccion: sirve la web compilada y redirige /api a la API.
+# Con DOMINIO=midominio.org Caddy obtiene y renueva solo el certificado HTTPS (Let's Encrypt)
+# y redirige http -> https. Sin DOMINIO atiende solo http en el puerto 80 (pruebas locales).
+#
+# IP real del usuario: por defecto es la de quien se conecta a Caddy. Detras de un tunel
+# (docker-compose.tunel.yml) PROXIES_CONFIABLES=private_ranges y se toma Cf-Connecting-IP,
+# que pone Cloudflare y el usuario no puede falsear.
+{
+	servers {
+		trusted_proxies static {$PROXIES_CONFIABLES:127.0.0.1/32}
+		client_ip_headers Cf-Connecting-IP
+	}
+}
+
+{$DOMINIO::80} {
+	encode zstd gzip
+
+	handle /api/* {
+		request_body {
+			max_size 10MB
+		}
+		# La API recibe una sola IP, la real: el X-Forwarded-For que envie el usuario se descarta,
+		# asi el bloqueo por intentos (RN-03, RN-23) no se puede saltar falseando la cabecera
+		reverse_proxy api:8000 {
+			header_up X-Forwarded-For {client_ip}
+			transport http {
+				read_timeout 90s
+			}
+		}
+	}
+
+	handle {
+		header {
+			X-Content-Type-Options "nosniff"
+			Referrer-Policy "same-origin"
+			Permissions-Policy "camera=(self), microphone=(), geolocation=()"
+			X-Frame-Options "DENY"
+			Content-Security-Policy "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		}
+		@recursos path /assets/*
+		header @recursos Cache-Control "public, max-age=31536000, immutable"
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+
+	header Strict-Transport-Security "max-age=31536000"
+	header -Server
+}

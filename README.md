@@ -6,6 +6,8 @@ Universidad Estatal de Milagro (UNEMI), Ingeniería de Software. Estudio de caso
 Autores: Aaron Alejandro Bayas Caicedo y Jostin Fernando Chalan Mora. Tutora: Ing. Paulina Sofía Valle Oñate.
 Sistema de ejemplo: **DiagnostIA**, Centro Servicio Norte. El nombre que ven los clientes sale de `MAE_CONFIGURACION_TALLER`.
 
+**En línea:** <https://diagnostia.duckdns.org> (personal en `/login`, clientes en `/seguimiento`).
+
 La especificación completa (fuente de verdad) está en [docs/DiagnostIA_Especificacion.md](docs/DiagnostIA_Especificacion.md). Las decisiones técnicas tomadas al construirlo están en [docs/decisiones.md](docs/decisiones.md) y la API en [docs/api.md](docs/api.md).
 
 ## Roles
@@ -79,6 +81,24 @@ docker compose exec -e U="postgresql://USUARIO:CLAVE@HOST/diagnostia?sslmode=req
   sh -c 'pg_restore --no-owner --no-acl -d "$U" /tmp/diagnostia.dump'
 ```
 
+### Respaldos de la base
+
+Mientras la API está encendida, cada día a las 22:00 se crea un respaldo completo y verificado en `respaldos/` (si el equipo estaba apagado, se crea al encender). Se conservan los 7 últimos y cada intento queda en `respaldos/registro.log`. La carpeta no se sube a git: **contiene datos personales de los clientes**.
+
+```bash
+docker compose exec api python -m app.cli respaldar   # crea uno ahora
+cat respaldos/registro.log                            # historial
+```
+
+**Ver los respaldos en pgAdmin:** en el equipo local, `docker compose up` levanta también un visor (`docker-compose.override.yml`) en `127.0.0.1:5440` (usuario `postgres`, clave `VISOR_CLAVE`, por defecto `visor`). Cada respaldo se carga solo, en un minuto más o menos: `diagnostia` tiene siempre el último y hay además una base por respaldo con su fecha. Es una copia; nunca toca la base real. Producción no lo usa.
+
+**Restaurar:** hazlo siempre en una base **nueva y vacía** (por ejemplo, otra base creada en Neon), compruébala y solo entonces cambia `DATABASE_URL`. No restaures encima de la base en uso.
+
+```bash
+docker compose run --rm --no-deps -e U="postgresql://USUARIO:CLAVE@HOST/BASE_NUEVA?sslmode=require" api \
+  sh -c 'pg_restore --no-owner --no-acl -d "$U" /app/respaldos/ARCHIVO.dump'
+```
+
 ### Variables de entorno principales
 
 | Variable | Uso |
@@ -93,6 +113,7 @@ docker compose exec -e U="postgresql://USUARIO:CLAVE@HOST/diagnostia?sslmode=req
 | `WHATSAPP_PROVEEDOR` | `consola` (escribe el mensaje en el log) o `meta` (Cloud API con `WHATSAPP_TOKEN` y `WHATSAPP_PHONE_NUMBER_ID`). En Meta deben existir las plantillas `orden_servicio`, `cambio_estado`, `orden_trabajo_enviada` y `aviso_finalizacion`. |
 | `APP_URL_PUBLICA` | Dominio que aparece en los enlaces de los correos y WhatsApp. |
 | `FORWARDED_ALLOW_IPS` | IP del proxy de confianza que indica la IP real del cliente (en Compose, `*`). |
+| `DOMINIO` | Solo en producción: dominio para el que Caddy obtiene el certificado HTTPS (por ejemplo `diagnostia.duckdns.org`). |
 
 ### Producción
 
@@ -100,7 +121,9 @@ docker compose exec -e U="postgresql://USUARIO:CLAVE@HOST/diagnostia?sslmode=req
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 ```
 
-El archivo `docker-compose.prod.yml` construye el frontend y lo sirve con nginx en el puerto 80 (que redirige `/api` a la API), no publica los puertos de la base ni de la API, y omite Mailpit: configura un SMTP real en `.env`. Pon HTTPS delante (por ejemplo, un proxy inverso). En producción las cookies son `Secure`, la documentación OpenAPI se desactiva y `FORWARDED_ALLOW_IPS` debe ser la IP del proxy.
+El archivo `docker-compose.prod.yml` construye el frontend y lo sirve con Caddy, que obtiene y renueva solo el certificado HTTPS de `DOMINIO` (puertos 80 y 443) y redirige `/api` a la API. No publica los puertos de la base ni de la API, omite Mailpit y el visor de respaldos, y reinicia los servicios si se detienen. En producción las cookies son `Secure`, la documentación OpenAPI se desactiva y la API no arranca si `JWT_SECRETO` es el de ejemplo o corto, o si `APP_URL_PUBLICA` no usa `https://`.
+
+El sistema está publicado en <https://diagnostia.duckdns.org>, en una máquina virtual Ubuntu 24.04 de Azure (región Chile Central) con un subdominio gratuito de DuckDNS. La guía paso a paso para publicarlo en un servidor Ubuntu está en [docs/despliegue.md](docs/despliegue.md).
 
 ## Credenciales de demostración
 

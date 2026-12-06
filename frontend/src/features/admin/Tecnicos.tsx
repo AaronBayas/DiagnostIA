@@ -27,14 +27,14 @@ import {
   Tabla,
   useAvisos,
 } from "@/design-system";
-import { correo, nombrePersona } from "@/lib/validaciones";
+import { correo, nombreOpcional, nombrePersona } from "@/lib/validaciones";
 
 import { DialogoTicketsTecnico } from "./Dashboard";
 
 const esquema = z.object({
   nombres: nombrePersona("los nombres"),
-  primer_apellido: nombrePersona("el primer apellido"),
-  segundo_apellido: z.string().trim().max(60),
+  primer_apellido: nombrePersona("el primer apellido", 60),
+  segundo_apellido: nombreOpcional(),
   correo,
   especialidades: z.array(z.number()).min(1, "Elige al menos una especialidad."),
   foto: z.instanceof(File).nullable().optional(),

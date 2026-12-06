@@ -1,0 +1,35 @@
+# Solo en el equipo local: `docker compose up` lo incluye solo; produccion (-f ...prod.yml) no lo usa.
+# Visor de respaldos para pgAdmin: 127.0.0.1:5440, usuario postgres. Es una copia, nunca la base real.
+services:
+  visor:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: ${VISOR_CLAVE:-visor}
+      TZ: America/Guayaquil
+    ports:
+      - "127.0.0.1:5440:5432"
+    volumes:
+      - datos_visor:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  visor-cargador:
+    image: postgres:17-alpine
+    entrypoint: ["sh", "/visor_respaldos.sh"]
+    environment:
+      PGHOST: visor
+      PGUSER: postgres
+      PGPASSWORD: ${VISOR_CLAVE:-visor}
+    volumes:
+      - ./respaldos:/respaldos:ro
+      - ./database/visor_respaldos.sh:/visor_respaldos.sh:ro
+    init: true
+    depends_on:
+      visor:
+        condition: service_healthy
+
+volumes:
+  datos_visor:

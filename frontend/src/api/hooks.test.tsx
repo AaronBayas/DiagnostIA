@@ -3,10 +3,10 @@ import { renderHook, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import type { ReactNode } from "react";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { ErrorApi } from "./cliente";
-import { useConsultar, useUsuarioActual } from "./hooks";
+import { SONDEO_CONFIRMACION, useConsultar, useTicket, useUsuarioActual } from "./hooks";
 
 const servidor = setupServer(
   http.get("*/api/v1/auth/me", () => HttpResponse.json({ error: { codigo: "SESION_EXPIRADA", mensaje: "Tu sesión terminó." } }, { status: 401 })),
@@ -43,5 +43,30 @@ describe("hooks de datos", () => {
     const error = result.current.error as ErrorApi;
     expect(error.codigo).toBe("CONSULTA_INVALIDA");
     expect(error.extra.intento).toBe(2);
+  });
+
+  it("con la orden enviada, el ticket se actualiza solo cuando el cliente acepta", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let estado = "ENVIADA";
+    servidor.use(
+      http.get("*/api/v1/tecnico/tickets/K7M2Q9", () =>
+        HttpResponse.json({
+          codigo: "K7M2Q9",
+          estado_ultima_orden: estado,
+          permisos: { avanzar: { permitido: estado === "ACEPTADA", motivo: null } },
+        }),
+      ),
+    );
+    try {
+      const { result } = renderHook(() => useTicket("K7M2Q9"), { wrapper: envoltorio() });
+      await waitFor(() => expect(result.current.data?.estado_ultima_orden).toBe("ENVIADA"));
+      estado = "ACEPTADA";
+      await vi.advanceTimersByTimeAsync(SONDEO_CONFIRMACION);
+      await waitFor(() => expect(result.current.data?.permisos.avanzar.permitido).toBe(true));
+      // Ya respondida, deja de consultar
+      expect(result.current.data?.estado_ultima_orden).toBe("ACEPTADA");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

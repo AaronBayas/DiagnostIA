@@ -179,7 +179,7 @@ async def test_3_ingreso_con_confirmacion_del_cliente(
             "nombre_completo": "María López",
             "telefono": "0991234567",
             "correo": "maria@correo.ec",
-            "identificacion": "0912345678",
+            "identificacion": "0912345675",
         },
         "equipo": {
             "tipo_id": E["tipos"]["Laptop"],
@@ -258,7 +258,7 @@ async def test_serial_repetido_y_cliente_existente() -> None:
     tecnico: httpx.AsyncClient = E["tecnico"]
     equipo = (await tecnico.get("/tecnico/dispositivos/buscar", params={"serial": "pf3kjgh5"})).json()
     assert equipo["existe"] and equipo["ingresos"][0]["codigo"] == E["codigo"]
-    cliente = (await tecnico.get("/tecnico/clientes/buscar", params={"identificacion": "0912345678"})).json()
+    cliente = (await tecnico.get("/tecnico/clientes/buscar", params={"identificacion": "0912345675"})).json()
     assert cliente["nombre_completo"] == "María López"
 
 
@@ -573,6 +573,19 @@ async def test_tecnico_no_ve_tickets_ajenos_ni_rutas_admin(
     assert (
         ajena.status_code == 409 and ajena.json()["error"]["codigo"] == "RESPONSABLE_DEBE_SER_QUIEN_REGISTRA"
     )
+    # Sin la especialidad no puede registrar el ingreso, ni a nombre de otro tecnico que si la tenga (v1.12)
+    sin_especialidad = {
+        **formulario,
+        "equipo": {**formulario["equipo"], "tipo_id": tipos["CPU"]},
+        "recepcion": {**formulario["recepcion"], "danio_id": None, "danio_otro": "No enciende el equipo"},
+    }
+    for responsable in (creado["tecnico"]["id"], E["otro_id"]):
+        recepcion = {**sin_especialidad["recepcion"], "tecnico_id": responsable}
+        r = await rosa.post(
+            "/tecnico/ingresos",
+            json={"formulario": {**sin_especialidad, "recepcion": recepcion}, "acepta_terminos": True},
+        )
+        assert r.status_code == 409 and r.json()["error"]["codigo"] == "INGRESO_REQUIERE_ESPECIALIDAD"
     ajeno = await rosa.get(f"/tecnico/tickets/{E['codigo']}")
     assert ajeno.status_code == 403
     assert (await rosa.get("/admin/dashboard")).status_code == 403

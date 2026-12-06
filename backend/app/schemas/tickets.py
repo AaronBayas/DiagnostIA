@@ -19,13 +19,29 @@ from app.domain.enums import (
     TipoNotificacionCliente,
     TipoNotificacionUsuario,
 )
-from app.schemas.comun import Cantidad, Dinero, Dto, EventoSalida, TextoLimpio, TextoOpcional, UsuarioResumen
+from app.schemas.comun import (
+    Cantidad,
+    ColorOpcional,
+    Descripcion,
+    DescripcionConLineas,
+    DescripcionCorta,
+    DescripcionOpcional,
+    Dinero,
+    Dto,
+    EventoSalida,
+    MarcaOpcional,
+    ModeloOpcional,
+    NombrePersona,
+    SerieOpcional,
+    UsuarioResumen,
+    identificacion_valida,
+)
 
 # ---------- Ingreso ----------
 
 
 class ClienteIngreso(Dto):
-    nombre_completo: TextoLimpio = Field(min_length=3, max_length=100)
+    nombre_completo: NombrePersona = Field(min_length=3, max_length=100)
     telefono: str = Field(pattern=r"^09\d{8}$")
     correo: EmailStr
     identificacion: str | None = Field(default=None, pattern=r"^\d{10}(\d{3})?$")
@@ -35,25 +51,33 @@ class ClienteIngreso(Dto):
     def _vacio(cls, valor: object) -> object:
         return None if valor == "" else valor
 
+    @field_validator("identificacion")
+    @classmethod
+    def _identificacion(cls, valor: str | None) -> str | None:
+        if valor is not None and not identificacion_valida(valor):
+            documento = "La cédula no es válida" if len(valor) == 10 else "El RUC no es válido"
+            raise ValueError(f"{documento}: revisa los dígitos.")
+        return valor
+
 
 class EquipoIngreso(Dto):
     tipo_id: int
     marca_id: int | None = None
-    marca_nueva: TextoOpcional = Field(default=None, max_length=80)
-    modelo: TextoOpcional = Field(default=None, max_length=120)
-    color: TextoOpcional = Field(default=None, max_length=40)
-    numero_serie: TextoOpcional = Field(default=None, max_length=100)
+    marca_nueva: MarcaOpcional = Field(default=None, max_length=80)
+    modelo: ModeloOpcional = Field(default=None, max_length=120)
+    color: ColorOpcional = Field(default=None, max_length=40)
+    numero_serie: SerieOpcional = Field(default=None, max_length=100)
 
 
 class RecepcionIngreso(Dto):
-    sintomas: TextoLimpio = Field(min_length=10, max_length=4000)
-    condicion: TextoOpcional = Field(default=None, max_length=2000)
-    accesorios: TextoOpcional = Field(default=None, max_length=1000)
+    sintomas: Descripcion = Field(min_length=10, max_length=4000)
+    condicion: DescripcionOpcional = Field(default=None, max_length=2000)
+    accesorios: DescripcionOpcional = Field(default=None, max_length=1000)
     tecnico_id: int
     # Danio reportado: del catalogo del tipo de equipo o escrito si no esta en la lista. Son opcionales aqui
     # porque las confirmaciones guardadas antes del catalogo no los traen; el servicio exige uno al crear.
     danio_id: int | None = None
-    danio_otro: TextoOpcional = Field(default=None, max_length=255)
+    danio_otro: DescripcionOpcional = Field(default=None, max_length=255)
 
 
 class FotoIngreso(Dto):
@@ -210,7 +234,7 @@ class TicketDetalle(Dto):
 
 
 class AvanceEntrada(Dto):
-    nota: TextoOpcional = Field(default=None, max_length=1000)
+    nota: DescripcionOpcional = Field(default=None, max_length=1000)
 
 
 class FechasEstimadasEntrada(Dto):
@@ -301,9 +325,11 @@ class ValidacionEntrada(Dto):
 
 
 class DiagnosticoFinalEntrada(Dto):
-    danio: TextoLimpio = Field(min_length=3, max_length=4000)
-    procedimiento: str = Field(min_length=3, max_length=12000)  # los pasos de la IA son detallados
-    notas: TextoOpcional = Field(default=None, max_length=4000)
+    danio: Descripcion = Field(min_length=3, max_length=4000)
+    procedimiento: DescripcionConLineas = Field(
+        min_length=3, max_length=12000
+    )  # los pasos de la IA son detallados
+    notas: DescripcionOpcional = Field(default=None, max_length=4000)
     diagnostico_ia_id: int | None = None
 
 
@@ -327,7 +353,7 @@ class DiagnosticoFinalSalida(Dto):
 
 class LineaEntrada(Dto):
     tipo: TipoItemOrden
-    descripcion: TextoLimpio = Field(min_length=1, max_length=255)
+    descripcion: DescripcionCorta = Field(min_length=1, max_length=255)
     cantidad: Decimal = Field(gt=0, max_digits=10, decimal_places=2)
     precio_unitario: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
 
@@ -365,7 +391,7 @@ class OrdenSalida(Dto):
 class DanioOrdenEntrada(Dto):
     """Vacio si se confirmo el danio reportado al ingreso; con texto si se encontro otro danio."""
 
-    danio_encontrado: TextoOpcional = Field(default=None, max_length=2000)
+    danio_encontrado: DescripcionOpcional = Field(default=None, max_length=2000)
 
 
 class NuevaVersionEntrada(Dto):
